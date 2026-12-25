@@ -22,7 +22,7 @@ public sealed partial class GroupTests
     [Fact]
     public void EmbeddedCatalogHasDistinctReadOnlyAzureDefinitions()
     {
-        Assert.Equal(14, Roles.Roles.Select(r=>r.Id).Distinct().Count());
+        Assert.Equal(17, Roles.Roles.Select(r=>r.Id).Distinct().Count());
         Assert.Throws<NotSupportedException>(()=>((IList<RoleDefinition>)Roles.Roles).Clear());
         foreach(var r in Roles.Roles)
         {

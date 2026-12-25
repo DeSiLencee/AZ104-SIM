@@ -27,6 +27,29 @@ public static class StoragePolicy
     public static readonly string[] Geographic = ["GRS", "GZRS"];
     public static readonly string[] NfsRedundancies = ["LRS", "ZRS"];
 
+    public static StorageSettings GeographicChange(StorageSettings current, string redundancy, bool readAccess, string region)
+    {
+        var zonal = current.Redundancy is "ZRS" or "GZRS";
+        if (current.Performance != "Standard" || current.Kind != "StorageV2" || current.Nfs ||
+            (zonal ? redundancy is not ("ZRS" or "GZRS") : redundancy is not ("LRS" or "GRS")))
+            throw new NetworkError("Choose a supported geo-replication change within the same zone configuration.");
+        var proposed = current with { Redundancy = redundancy, ReadAccess = readAccess };
+        Validate(proposed, region);
+        if (proposed == current) throw new NetworkError("Select a different redundancy setting.");
+        return proposed;
+    }
+
+    public static StorageSettings SecondaryRead(StorageSettings current, bool enabled, string region)
+    {
+        if (!Geographic.Contains(current.Redundancy))
+            throw new NetworkError("Secondary read access requires GRS or GZRS.");
+        if (current.ReadAccess == enabled)
+            throw new NetworkError("Select a different secondary read access setting.");
+        var proposed = current with { ReadAccess = enabled };
+        Validate(proposed, region);
+        return proposed;
+    }
+
     public static void Validate(StorageSettings settings, string region)
     {
         if (region is not ("eastus" or "westeurope"))

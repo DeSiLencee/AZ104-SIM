@@ -1,0 +1,8 @@
+@page "/compute/{id:guid}/data/{service}"
+@model StorageBrowserModel
+@{
+    ViewData["BladeContent"] = Model;
+    var blade = new ResourceBladeView(Model.Account.Name + " | " + Model.Section, Model.Account.Type,
+        StorageNavigation.Menu(Model.Account, Model.Section), [], "", "", ContentPartial: "_StorageBrowser", Symbol: Model.Account.Symbol);
+}
+<partial name="_ResourceBlade" model="blade"/>

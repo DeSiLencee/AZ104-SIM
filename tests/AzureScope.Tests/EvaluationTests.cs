@@ -150,10 +150,10 @@ public sealed partial class GroupTests
     [Fact]
     public void OperationFixturesPreservePlaneAndBlockBoundaries()
     {
-        Assert.Equal(101, Permissions.Operations.Count);
-        Assert.Equal(101, Permissions.Operations.Select(o => o.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal(119, Permissions.Operations.Count);
+        Assert.Equal(119, Permissions.Operations.Select(o => o.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.Equal(29, Permissions.Operations.Count(o => o.Provider == "Microsoft.Network" && !o.Data));
-        Assert.Equal(6, Permissions.Operations.Count(o => o.Data));
+        Assert.Equal(14, Permissions.Operations.Count(o => o.Data));
         static bool Allows(string role,string id)=>Permissions.Inspect(Definition(role).Definition.GetProperty("permissions"),
             Permissions.Operations.Single(o=>o.Id==id)).Any(m=>m.Grants);
         Assert.True(Allows("Owner","Microsoft.Insights/Metrics/Read"));

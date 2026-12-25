@@ -373,6 +373,12 @@ public sealed class ComputeService(IComputeStore store, INetworkStore networks, 
                     await UpdateRules(storage, p);
                     StorageNetworkPolicy.Save(storage, p.Account, p.AddSubnets.Count + p.RemoveSubnets.Count > 0);
                     break;
+                case (StorageAccount geoAccount, "GeoReplication"):
+                    geoAccount.Settings = StoragePolicy.GeographicChange(geoAccount.Settings, p.Account.Redundancy, p.Account.ReadAccess, geoAccount.Location);
+                    break;
+                case (StorageAccount replica, "Redundancy"):
+                    replica.Settings = StoragePolicy.SecondaryRead(replica.Settings, p.Account.ReadAccess, replica.Location);
+                    break;
                 case (StorageAccount account, "Configure"):
                     StoragePolicy.Configure(account, p.Account);
                     break;

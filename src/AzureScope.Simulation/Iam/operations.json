@@ -705,5 +705,131 @@
     "Data": false,
     "Description": "Retrieve effective network security groups for an interface.",
     "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/networking"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/fileServices/shares/read",
+    "Target": "Microsoft.Storage/storageAccounts/fileServices/shares",
+    "Data": false,
+    "Description": "read · fileServices/shares",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/fileServices/shares/write",
+    "Target": "Microsoft.Storage/storageAccounts/fileServices/shares",
+    "Data": false,
+    "Description": "write · fileServices/shares",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/fileServices/shares/delete",
+    "Target": "Microsoft.Storage/storageAccounts/fileServices/shares",
+    "Data": false,
+    "Description": "delete · fileServices/shares",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/fileServices/shares/restore/action",
+    "Target": "Microsoft.Storage/storageAccounts/fileServices/shares",
+    "Data": false,
+    "Description": "restore/action · fileServices/shares",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/fileServices/fileshares/files/read",
+    "Target": "Microsoft.Storage/storageAccounts/fileServices/fileshares/files",
+    "Data": true,
+    "Description": "read · fileServices/fileshares/files",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/fileServices/fileshares/files/write",
+    "Target": "Microsoft.Storage/storageAccounts/fileServices/fileshares/files",
+    "Data": true,
+    "Description": "write · fileServices/fileshares/files",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/fileServices/fileshares/files/delete",
+    "Target": "Microsoft.Storage/storageAccounts/fileServices/fileshares/files",
+    "Data": true,
+    "Description": "delete · fileServices/fileshares/files",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/fileServices/readFileBackupSemantics/action",
+    "Target": "Microsoft.Storage/storageAccounts/fileServices",
+    "Data": true,
+    "Description": "readFileBackupSemantics/action · fileServices",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/fileServices/writeFileBackupSemantics/action",
+    "Target": "Microsoft.Storage/storageAccounts/fileServices",
+    "Data": true,
+    "Description": "writeFileBackupSemantics/action · fileServices",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/managementPolicies/read",
+    "Target": "Microsoft.Storage/storageAccounts/managementPolicies",
+    "Data": false,
+    "Description": "read · managementPolicies",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/managementPolicies/write",
+    "Target": "Microsoft.Storage/storageAccounts/managementPolicies",
+    "Data": false,
+    "Description": "write · managementPolicies",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/managementPolicies/delete",
+    "Target": "Microsoft.Storage/storageAccounts/managementPolicies",
+    "Data": false,
+    "Description": "delete · managementPolicies",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/objectReplicationPolicies/read",
+    "Target": "Microsoft.Storage/storageAccounts/objectReplicationPolicies",
+    "Data": false,
+    "Description": "read · objectReplicationPolicies",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/objectReplicationPolicies/write",
+    "Target": "Microsoft.Storage/storageAccounts/objectReplicationPolicies",
+    "Data": false,
+    "Description": "write · objectReplicationPolicies",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/objectReplicationPolicies/delete",
+    "Target": "Microsoft.Storage/storageAccounts/objectReplicationPolicies",
+    "Data": false,
+    "Description": "delete · objectReplicationPolicies",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/tags/read",
+    "Target": "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/tags",
+    "Data": true,
+    "Description": "Blob index tags read",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/tags/write",
+    "Target": "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/tags",
+    "Data": true,
+    "Description": "Blob index tags write",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/immutableStorage/runAsSuperUser/action",
+    "Target": "Microsoft.Storage/storageAccounts/blobServices/containers/blobs",
+    "Data": true,
+    "Description": "Manage blob version immutability",
+    "Source": "https://learn.microsoft.com/en-us/rest/api/storageservices/set-blob-immutability-policy"
   }
 ]

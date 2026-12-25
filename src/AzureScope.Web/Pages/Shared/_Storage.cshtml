@@ -5,7 +5,19 @@
     var a = r.Settings;
     var tab = Model.Section;
 }
-@if(tab=="Configuration"){
+@if(tab=="Redundancy"){
+    <h2>Replication</h2>
+    <p>Current redundancy · @(a.ReadAccess ? "RA-" : "")@a.Redundancy</p>
+    @if(a is { Performance: "Standard", Kind: "StorageV2", Nfs: false }){
+        var choices = a.Redundancy is "ZRS" or "GZRS" ? new[]{"ZRS","GZRS"} : new[]{"LRS","GRS"};
+        <label>Redundancy <select asp-for="Input.Account.Redundancy">@foreach(var choice in choices){<option>@choice</option>}</select></label>
+        <label><input asp-for="Input.Account.ReadAccess"/> Make read access to data available in the event of regional unavailability</label>
+        <button class="primary" name="action" value="GeoReplication" disabled="@(!await Inventory.Can(r.Id,r.Provider+"/write"))">Save</button>
+        <a href="@Model.Tab(tab)">Discard</a>
+    }
+    <p>Offline configuration only. Replica synchronization, conversion and failover are unavailable.</p>
+}
+else if(tab=="Configuration"){
     <input type="hidden" asp-for="Input.Account.Kind"/>
     <input type="hidden" asp-for="Input.Account.Preference"/>
     <input type="hidden" asp-for="Input.Account.Performance"/>
@@ -101,5 +113,5 @@ else{
         ViewData["ReadFiles"] = await Inventory.CanBelow(r.Id, r.Provider + "/fileServices/read");
     }
     <partial name="_StorageSummary" model="a"/>
-    <p>Local configuration only. Data services and usage metrics are unavailable.</p>
+    <p>Supported local data operations appear under Data storage. Usage metrics are unavailable.</p>
 }

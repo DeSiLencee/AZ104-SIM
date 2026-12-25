@@ -53,6 +53,12 @@ public sealed class PortalInventory(ICurrentIdentityContext identity, IResourceV
         var access = (await Candidates()).GetValueOrDefault(parent)?.Entitlements;
         var op = Permissions.Operations.SingleOrDefault(o => o.Id == operation && !o.Data);
         if (access == null || op == null) return false;
+        if (op.Target is "Microsoft.Storage/storageAccounts/blobServices" or "Microsoft.Storage/storageAccounts/fileServices")
+        {
+            var child = (await Candidates()).Values.SingleOrDefault(c => c.Scope.Kind == "StorageService" &&
+                c.Scope.StorageAccountId == parent && c.Scope.Type == op.Target);
+            if (child != null) return child.Entitlements?.Evaluate(operation).Result == Outcome.Granted;
+        }
         // Presentation of a child or proposed write. ResourceCommands resolves its exact path at execution.
         return (access with { Target = access.Target with { Kind = "Analysis", Type = op.Target } })
             .Evaluate(operation).Result == Outcome.Granted;

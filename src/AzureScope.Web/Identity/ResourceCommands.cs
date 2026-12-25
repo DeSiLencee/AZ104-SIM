@@ -229,6 +229,8 @@ public sealed class ResourceCommands(AppDbContext db, ICurrentIdentityContext ac
                 await Require(Atomic(id, item.Provider + "/write"));
                 await RequireStorageLinks(input);
                 break;
+            case (StorageAccount, "GeoReplication"):
+            case (StorageAccount, "Redundancy"):
             case (StorageAccount, "Configure"):
             case (_, "Tags"): await Require(Atomic(id, item.Provider + "/write")); break;
             case (VirtualMachine, "AttachNic"):

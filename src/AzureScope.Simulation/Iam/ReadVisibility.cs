@@ -50,14 +50,20 @@ public sealed partial class IamService
                 new AssignmentScope(r.Id, subs[groups[r.GroupId].SubscriptionId], groups[r.GroupId],
                     r.Name, r.Type, r.ArmId, r.Route, "Compute")))
             .ToDictionary(x => x.Id);
+        foreach (var service in await assignments.StorageServices())
+            if (contexts.TryGetValue(service.AccountId, out var serviceAccount))
+                contexts.Add(service.Id, ServiceScope(service,serviceAccount));
+        foreach (var collection in await assignments.StorageCollections())
+            if (contexts.TryGetValue(collection.AccountId, out var account))
+                contexts.Add(collection.Id, CollectionScope(collection, account));
         var definitions = (await Definitions()).ToDictionary(r => r.Id);
         var relevant = (await assignments.ForTenant(tenant))
             .Where(row => row.PrincipalId == user || row.PrincipalType == "Group" && membership.Groups.Contains(row.PrincipalId))
-            .ToLookup(row => row.ComputeId ?? row.NetworkId ?? row.GroupId ?? row.SubscriptionId);
+            .ToLookup(row => row.CollectionId ?? row.ServiceScopeId ?? row.ComputeId ?? row.NetworkId ?? row.GroupId ?? row.SubscriptionId);
         var candidates = new List<ReadCandidate>();
         foreach (var target in contexts.Values.OrderBy(r => r.ArmId, StringComparer.OrdinalIgnoreCase))
         {
-            var path = new[] { target.Id, target.Group?.Id ?? target.Id, target.Subscription.Id }.Distinct();
+            var path = new[] { target.Id, target.ServiceScopeId ?? target.Id, target.StorageAccountId ?? target.Id, target.Group?.Id ?? target.Id, target.Subscription.Id }.Distinct();
             var grants = new List<Origin>();
             foreach (var id in path)
             {
@@ -72,6 +78,7 @@ public sealed partial class IamService
             var operation = target.Kind switch
             {
                 "Subscription" => "Microsoft.Resources/subscriptions/read",
+                "StorageCollection" or "StorageService" => target.Type + "/read",
                 "Group" => "Microsoft.Resources/subscriptions/resourceGroups/read",
                 _ => string.Join("/", target.ArmId.Split('/').TakeLast(3).Take(2)) + "/read"
             };

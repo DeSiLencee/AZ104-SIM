@@ -8,7 +8,7 @@
     var readOnlyFile = !creating && ViewData["WriteFiles"] is not true;
     var support = creating ? null : StoragePolicy.Capabilities(Model.Account);
 }
-<p>Enter retention in days. Leave an optional period blank to disable it. This simulator records configuration only.</p>
+<p>Enter retention in days. Leave an optional period blank to disable it. Retention applies to eligible local storage operations.</p>
 @if(!creating && blobs && support?.Blobs == true){
     <label>Enable soft delete for blobs (1–365 days)<input disabled="@readOnlyBlob" asp-for="Account.BlobDays" min="1" max="365"/></label>
 }
@@ -37,7 +37,7 @@
     <h2>Access control</h2>
     @if(creating){
         <label><input disabled="@readOnlyBlob" asp-for="Account.ImmutableVersions"/> Enable version-level immutability support</label>
-        <p>Requires versioning. Once enabled, versioning must stay on. This choice is permanent in the simulator. Policies and legal holds are unavailable.</p>
+        <p>Requires versioning. Once enabled, versioning must stay on. This choice is permanent in the simulator. Previous versions support local legal holds and unlocked retention.</p>
     }else{
         <input type="hidden" disabled="@readOnlyBlob" asp-for="Account.ImmutableVersions"/>
         <p>Version-level immutability support · @(Model.Account.ImmutableVersions ? "Enabled" : "Disabled") (creation only)</p>

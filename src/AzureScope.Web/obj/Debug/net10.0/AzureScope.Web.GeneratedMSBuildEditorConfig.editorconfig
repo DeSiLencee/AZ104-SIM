@@ -235,8 +235,16 @@ build_metadata.AdditionalFiles.CssScope =
 build_metadata.AdditionalFiles.TargetPath = UGFnZXMvU2hhcmVkL19TdG9yYWdlLmNzaHRtbA==
 build_metadata.AdditionalFiles.CssScope = 
 
+[/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/Shared/_StorageBrowser.cshtml]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvU2hhcmVkL19TdG9yYWdlQnJvd3Nlci5jc2h0bWw=
+build_metadata.AdditionalFiles.CssScope = 
+
 [/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/Shared/_StorageNetwork.cshtml]
 build_metadata.AdditionalFiles.TargetPath = UGFnZXMvU2hhcmVkL19TdG9yYWdlTmV0d29yay5jc2h0bWw=
+build_metadata.AdditionalFiles.CssScope = 
+
+[/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/Shared/_StoragePolicies.cshtml]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvU2hhcmVkL19TdG9yYWdlUG9saWNpZXMuY3NodG1s
 build_metadata.AdditionalFiles.CssScope = 
 
 [/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/Shared/_StorageSecurity.cshtml]
@@ -261,6 +269,14 @@ build_metadata.AdditionalFiles.CssScope =
 
 [/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/Shared/_TrainingAccount.cshtml]
 build_metadata.AdditionalFiles.TargetPath = UGFnZXMvU2hhcmVkL19UcmFpbmluZ0FjY291bnQuY3NodG1s
+build_metadata.AdditionalFiles.CssScope = 
+
+[/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/StorageBrowser.cshtml]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvU3RvcmFnZUJyb3dzZXIuY3NodG1s
+build_metadata.AdditionalFiles.CssScope = 
+
+[/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/StoragePolicies.cshtml]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvU3RvcmFnZVBvbGljaWVzLmNzaHRtbA==
 build_metadata.AdditionalFiles.CssScope = 
 
 [/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/SubscriptionDetail.cshtml]

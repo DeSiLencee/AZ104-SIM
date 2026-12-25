@@ -14,6 +14,29 @@ public sealed partial class IamService(IManagementStore management, INetworkStor
     public const string Write="Microsoft.Authorization/roleAssignments/write";
     public const string Delete="Microsoft.Authorization/roleAssignments/delete";
 
+    private static AssignmentScope ServiceScope(StorageServiceScope service, AssignmentScope account)
+    {
+        var type = service.Files ? "fileServices" : "blobServices";
+        return new(service.Id,account.Subscription,account.Group,"default",StorageAccount.ResourceType + "/" + type,
+            account.ArmId + "/" + type + "/default",account.Route + "/data/" + (service.Files ? "files" : "blobs") +
+            "?serviceIam=true","StorageService") { StorageAccountId = account.Id };
+    }
+
+    internal async Task<AssignmentScope?> StorageService(AssignmentScope account, bool files)
+    {
+        var found = (await assignments.StorageServices()).SingleOrDefault(s => s.AccountId == account.Id && s.Files == files);
+        return found == null ? null : ServiceScope(found,account);
+    }
+
+    private static AssignmentScope CollectionScope(StorageCollection c, AssignmentScope account)
+    {
+        var service = c.Files ? "fileServices/default/shares" : "blobServices/default/containers";
+        var type = StorageAccount.ResourceType + (c.Files ? "/fileServices/shares" : "/blobServices/containers");
+        return new(c.Id, account.Subscription, account.Group, c.Name, type, account.ArmId + "/" + service + "/" + c.Name,
+            account.Route + "/data/" + (c.Files ? "files" : "blobs") + "?collection=" + c.Id, "StorageCollection")
+            { StorageAccountId = account.Id, ServiceScopeId = c.ServiceId };
+    }
+
     public async Task<AssignmentScope> Scope(Guid id)
     {
         var s=await management.Subscription(id);
@@ -24,6 +47,10 @@ public sealed partial class IamService(IManagementStore management, INetworkStor
             var g=await management.Group(id);
             var n=g==null?(await networks.Load()).SingleOrDefault(x=>x.Id==id):null;
             var c=n==null&&g==null?(await compute.Load()).SingleOrDefault(x=>x.Id==id):null;
+            if (g == null && n == null && c == null && (await assignments.StorageCollections(id)).SingleOrDefault() is {} collection)
+                return CollectionScope(collection, await Scope(collection.AccountId));
+            if (g == null && n == null && c == null && (await assignments.StorageServices(id)).SingleOrDefault() is {} service)
+                return ServiceScope(service,await Scope(service.AccountId));
             var parent=g??n?.Group??c?.Group??throw new IamError("Resource unavailable.");
             s=await management.Subscription(parent.SubscriptionId)??throw new IamError("Subscription unavailable.");
             target=g!=null?new(id,s,g,g.Name,"Resource group",g.ArmId,"/resource-groups/"+id,"Group"):
@@ -65,7 +92,8 @@ public sealed partial class IamService(IManagementStore management, INetworkStor
             if(existing.Any(x=>x.PrincipalId==principal && x.RoleId==roleId)) throw new IamError("The role assignment already exists at this scope.");
             rows.Add(new(){
                 TenantId=scope.Subscription.TenantId,SubscriptionId=scope.Subscription.Id,GroupId=scope.Group?.Id,
-                NetworkId=scope.Kind=="Network"?target:null,ComputeId=scope.Kind=="Compute"?target:null,
+                NetworkId=scope.Kind=="Network"?target:null,ComputeId=scope.StorageAccountId ?? (scope.Kind=="Compute"?target:null), CollectionId=scope.Kind=="StorageCollection"?target:null,
+                ServiceScopeId=scope.Kind=="StorageService"?scope.Id:scope.ServiceScopeId,
                 Scope=scope.ArmId,ScopeType=scope.Type,RoleId=roleId,PrincipalId=principal,
                 PrincipalType=identity.Kind==PrincipalKind.User?"User":"Group",Description=description,CreatedUtc=clock.GetUtcNow().UtcDateTime
             });

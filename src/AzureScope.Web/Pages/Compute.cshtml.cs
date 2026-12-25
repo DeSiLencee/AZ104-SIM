@@ -47,7 +47,7 @@ public class ComputeModel(AzureScope.Web.Portal.PortalInventory inventory, Azure
         string[] general = ["Overview", "Activity log", "Access control (IAM)", "Tags"];
         string[] settings = r switch
         {
-            StorageAccount => ["Networking", "Encryption", "Data protection", "Configuration", "Properties", "Deployments"],
+            StorageAccount => ["Redundancy", "Networking", "Encryption", "Data protection", "Configuration", "Properties", "Deployments"],
             VirtualMachine => ["Networking", "Disks", "Size", "Availability + scaling", "Properties", "Deployments"],
             Nic => ["IP configurations", "Network security group", "Properties", "Effective security rules"],
             ManagedDisk => ["Size + performance", "Properties"],
@@ -57,19 +57,14 @@ public class ComputeModel(AzureScope.Web.Portal.PortalInventory inventory, Azure
         Section = general.Concat(settings).Append("Delete").Contains(tab) ? tab : "Overview";
         BladeLink Link(string t) => new(t, Tab(t), t == Section);
         List<BladeGroup> navigation = [new("General", general.Select(Link).ToList())];
-        if (r is StorageAccount)
-        {
-            navigation.Add(new("Security + networking", settings.Take(2).Select(Link).ToList()));
-            navigation.Add(new("Data management", [Link("Data protection")]));
-            navigation.Add(new("Settings", settings.Skip(3).Select(Link).ToList()));
-        }
+        if (r is StorageAccount storage) navigation = StorageNavigation.Menu(storage, Section);
         else navigation.Add(new("Settings", settings.Select(Link).ToList()));
         Blade = new(r.Name + " | " + Section, r.Type, navigation,
             Section == "Overview" ? [] : [new("Delete", Tab("Delete")), new("Refresh", Tab(Section))], Section == "Overview" ? "" : Section, "", ContentPartial: "_Compute", Symbol: r.Symbol);
         ViewData["Title"] = r.Name; ViewData["ParentLabel"] = ServiceCatalog.Find(r.Service)!.Name; ViewData["ParentRoute"] = "/services/" + r.Service;
         ViewData["BladeContent"] = this;
         if (Section == "Activity log") Events = (await inventory.Events(r.Group.SubscriptionId, r.Group.Name, null, null, null)).Where(e => e.ResourceId == r.ArmId ||
-            (r is StorageAccount && (e.ResourceId == r.ArmId + "/blobServices/default" || e.ResourceId == r.ArmId + "/fileServices/default")) ||
+            (r is StorageAccount && e.ResourceId.StartsWith(r.ArmId + "/", StringComparison.OrdinalIgnoreCase)) ||
             e.ResourceId.StartsWith(r.ArmId + "/providers/Microsoft.Authorization/roleAssignments/", StringComparison.OrdinalIgnoreCase)).ToList();
         if (Section == "Deployments") Deployments = (await inventory.History(r.Group)).Where(d => d.Operations.Any(o => o.TargetId == r.ArmId)).ToList();
         if (r is StorageAccount account && (Request.Method == "GET" || Error == null)) Input.Account = account.Settings with { };
@@ -158,9 +153,10 @@ public class ComputeModel(AzureScope.Web.Portal.PortalInventory inventory, Azure
             if (action == "Add tag" && Tags.Count < 50) Tags.Add(new());
             return await OnGetAsync(id, "Tags");
         }
+        bool verifiedProtection = false;
         try
         {
-            if (ModelState.Any(e => e.Key.StartsWith("Input.") && e.Value?.Errors.Count > 0)) throw new NetworkError("Check the selected fields and numeric values.");
+            if (action != "Protect" && ModelState.Any(e => e.Key.StartsWith("Input.") && e.Value?.Errors.Count > 0)) throw new NetworkError("Check the selected fields and numeric values.");
             Input.Tags = TagField.Read(Tags).ToList();
             var r = (await inventory.Compute()).SingleOrDefault(x => x.Id == id);
             if (action == "Protect")
@@ -186,6 +182,9 @@ public class ComputeModel(AzureScope.Web.Portal.PortalInventory inventory, Azure
                     throw new NetworkError("Open Data protection and submit the complete service settings.");
                 Input.ProtectionScope = files && blobs ? ProtectionScope.Both :
                     files ? ProtectionScope.Files : ProtectionScope.Blobs;
+                verifiedProtection = true;
+                if (ModelState.Any(e => e.Key.StartsWith("Input.") && e.Value?.Errors.Count > 0))
+                    throw new NetworkError("Check the selected fields and numeric values.");
             }
             if (action == "Networking")
             {
@@ -226,12 +225,29 @@ public class ComputeModel(AzureScope.Web.Portal.PortalInventory inventory, Azure
             networks.Reset(); Error = e.Message;
             if (action == "Protect")
             {
-                ModelState.Clear();
-                if ((await inventory.Compute()).SingleOrDefault(x => x.Id == id) is StorageAccount saved)
+                if (!verifiedProtection || (await inventory.Compute()).SingleOrDefault(x => x.Id == id) is not StorageAccount saved ||
+                    Input.Version != saved.Version) return StatusCode(409, "Reopen Data protection before saving.");
+                var proposed = Input.Account;
+                var blobWrite = Input.ProtectionScope != ProtectionScope.Files &&
+                    await inventory.CanBelow(id, saved.Provider + "/blobServices/read") &&
+                    await inventory.CanBelow(id, saved.Provider + "/blobServices/write");
+                var fileWrite = Input.ProtectionScope != ProtectionScope.Blobs &&
+                    await inventory.CanBelow(id, saved.Provider + "/fileServices/read") &&
+                    await inventory.CanBelow(id, saved.Provider + "/fileServices/write");
+                var original = saved.Settings;
+                Input.Account = original with
                 {
-                    Input.Version = saved.Version;
-                    Input.Account = saved.Settings with { };
-                }
+                    ShareDays = fileWrite ? proposed.ShareDays : original.ShareDays,
+                    BlobDays = blobWrite ? proposed.BlobDays : original.BlobDays,
+                    ContainerDays = blobWrite ? proposed.ContainerDays : original.ContainerDays,
+                    Versioning = blobWrite ? proposed.Versioning : original.Versioning,
+                    ChangeFeed = blobWrite ? proposed.ChangeFeed : original.ChangeFeed,
+                    ChangeFeedDays = blobWrite ? proposed.ChangeFeedDays : original.ChangeFeedDays,
+                    RestoreDays = blobWrite ? proposed.RestoreDays : original.RestoreDays
+                };
+                foreach (var key in ModelState.Keys.ToArray())
+                    if (key == "Input.Account.ImmutableVersions" ||
+                        (key == "Input.Account.ShareDays" ? !fileWrite : !blobWrite)) ModelState.Remove(key);
             }
             return await OnGetAsync(id, tab);
         }

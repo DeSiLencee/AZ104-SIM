@@ -55,6 +55,217 @@ public sealed class EnforcementTests(PortalHost host) : IClassFixture<PortalHost
     private async Task Grant(AssignmentScope target, Guid user, string name) =>
         await Iam.Assign(target.Id,target.ArmId,Catalog.Roles.Single(r=>r.Name==name).Id,[user],null,true);
 
+    [Fact]
+    public async Task StorageCorrectableProtectionSaveRetainsProposedDays()
+    {
+        var (user,group) = await Setup("protectform104");
+        await Grant(group,user,"Contributor");
+        var account = await Service<ComputeService>().Create("storage-accounts",new()
+        {
+            Name="protectform104", Group=group.Id, Subscription=group.Subscription.Id
+        });
+        var url = account.Route + "?tab=Data%20protection";
+        var html = await browser.GetStringAsync(url);
+        var token = Regex.Match(html,"name=\"ProtectionToken\" value=\"([^\"]+)\"");
+        Assert.True(token.Success);
+        using var result = await Post(url, ("action","Protect"),("ProtectionToken",WebUtility.HtmlDecode(token.Groups[1].Value)),
+            ("Input.Version",account.Version), ("Input.Account.BlobDays","15"), ("Input.Account.ContainerDays",""),
+            ("Input.Account.ShareDays","366"), ("Input.Account.Versioning","false"), ("Input.Account.ChangeFeed","false"),
+            ("Input.Account.ImmutableVersions","false"), ("Input.Account.RestoreDays",""), ("Input.Account.ChangeFeedDays",""));
+        Assert.Equal(HttpStatusCode.OK,result.StatusCode);
+        var rejected = await result.Content.ReadAsStringAsync();
+        Assert.Contains("Soft delete retention",rejected);
+        Assert.Matches("name=\"Input.Account.ShareDays\"[^>]*value=\"366\"",rejected);
+        Assert.Matches("name=\"Input.Account.BlobDays\"[^>]*value=\"15\"",rejected);
+        var saved = await Db.Set<StorageAccount>().AsNoTracking().SingleAsync(a => a.Id == account.Id);
+        Assert.Null(saved.Settings.ShareDays);
+        Assert.Equal(account.Version,saved.Version);
+    }
+
+    [Fact]
+    public async Task StorageBrowserEnforcesScopedDownloadRevocationAndAntiforgery()
+    {
+        var (user, group) = await Setup("blobhttp104");
+        await Grant(group,user,"Reader");
+        var account = await Service<ComputeService>().Create("storage-accounts", new()
+        {
+            Name = "blobhttp104", Group = group.Id, Subscription = group.Subscription.Id,
+            Account = new() { Versioning = true }
+        });
+        var storage = Assert.IsType<StorageAccount>(account);
+        var store = Service<StorageObjects>();
+        StorageCollection mine, sibling;
+        await using (var tx = await Db.Database.BeginTransactionAsync())
+        {
+            mine = await store.Create(storage,false,"granted","Private",0);
+            sibling = await store.Create(storage,false,"sibling","Private",0);
+            await Db.SaveChangesAsync();
+            await tx.CommitAsync();
+        }
+        var scope = await Iam.Scope(mine.Id);
+        var url = account.Route + "/data/blobs?collection=" + mine.Id;
+        Assert.Contains("/data/blobs",await browser.GetStringAsync(account.Route));
+        using var denied = await browser.GetAsync(url);
+        Assert.Equal(HttpStatusCode.Forbidden,denied.StatusCode);
+        await Grant(scope,user,"Storage Blob Data Contributor");
+        Assert.Contains("Upload",await browser.GetStringAsync(url));
+        byte[] bytes = [0,255,17,0];
+        async Task<HttpResponseMessage> Upload(bool token)
+        {
+            using var form = new MultipartFormDataContent();
+            form.Add(new StringContent("upload"),"action");
+            form.Add(new ByteArrayContent(bytes),"upload","handout.pdf");
+            if (token) form.Add(new StringContent(await Token()),"__RequestVerificationToken");
+            return await browser.PostAsync(url,form);
+        }
+        using var forged = await Upload(false);
+        Assert.Equal(HttpStatusCode.BadRequest,forged.StatusCode);
+        Assert.Empty(await Db.Set<StorageEntry>().Where(e => e.CollectionId == mine.Id).ToListAsync());
+        using var accepted = await Upload(true);
+        Assert.Equal(HttpStatusCode.Redirect,accepted.StatusCode);
+        var row = await Db.Set<StorageEntry>().AsNoTracking().SingleAsync(e => e.CollectionId == mine.Id);
+        Assert.Contains("handout.pdf",await browser.GetStringAsync(url));
+        using var download = await browser.GetAsync(url + "&download=" + row.Id);
+        Assert.Equal(HttpStatusCode.OK,download.StatusCode);
+        Assert.Equal("attachment",download.Content.Headers.ContentDisposition?.DispositionType);
+        Assert.Equal(bytes,await download.Content.ReadAsByteArrayAsync());
+        using var wrong = await browser.GetAsync(account.Route + "/data/blobs?collection=" + sibling.Id + "&download=" + row.Id);
+        Assert.Equal(HttpStatusCode.Forbidden,wrong.StatusCode);
+        var assignment = Assert.Single(await Iam.Direct(scope));
+        await Iam.Remove(scope.Id,scope.ArmId,new Dictionary<Guid,Guid> { [assignment.Id] = assignment.Version });
+        using var revoked = await browser.GetAsync(url + "&download=" + row.Id);
+        Assert.Equal(HttpStatusCode.Forbidden,revoked.StatusCode);
+        Assert.DoesNotContain("handout",await revoked.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task StorageShareCommandsRecoverAndIsolateSnapshotContent()
+    {
+        var (user,group) = await Setup("smbhttp104");
+        await Grant(group,user,"Contributor");
+        await Grant(group,user,"Storage File Data Privileged Contributor");
+        var account = await Service<ComputeService>().Create("storage-accounts",new()
+        {
+            Name="smbhttp104",Group=group.Id,Subscription=group.Subscription.Id,Account=new(){ShareDays=7}
+        });
+        var url = account.Route + "/data/files";
+        Assert.Contains("Classic file shares",await browser.GetStringAsync(account.Route));
+        using var create = await Post(url,("action","create"),("name","reports"),("option","Hot"),("quota",1));
+        Assert.Equal(HttpStatusCode.Redirect,create.StatusCode);
+        var share = await Db.Set<StorageCollection>().AsNoTracking().SingleAsync(c => c.AccountId == account.Id);
+        var audit = await Db.ManagementEvents.AsNoTracking().SingleAsync(e => e.ResourceId == account.ArmId + "/fileServices/default/shares/reports");
+        Assert.Equal("Microsoft.Storage/storageAccounts/fileServices/shares/write",audit.Operation);
+        Assert.Contains(user.ToString(),audit.Caller);
+        var browse = url + "?collection=" + share.Id;
+        using var mkdir = await Post(browse,("action","mkdir"),("name","projects"));
+        Assert.Equal(HttpStatusCode.Redirect,mkdir.StatusCode);
+        using var content = new MultipartFormDataContent();
+        content.Add(new StringContent(await Token()),"__RequestVerificationToken");
+        content.Add(new StringContent("upload"),"action");
+        content.Add(new ByteArrayContent([1,0,255]),"upload","a.txt");
+        using var uploaded = await browser.PostAsync(browse + "&folder=projects",content);
+        Assert.Equal(HttpStatusCode.Redirect,uploaded.StatusCode);
+        var listing = await browser.GetStringAsync(browse + "&folder=projects");
+        Assert.Contains("a.txt",listing);
+        using var take = await Post(browse,("action","snapshot"));
+        Assert.Equal(HttpStatusCode.Redirect,take.StatusCode);
+        var snap = await Db.Set<StorageView>().SingleAsync(v => v.CollectionId == share.Id && v.Kind == "Share snapshot");
+        var historical = await Db.Set<StorageEntry>().SingleAsync(e => e.ViewId == snap.Id && e.PayloadId != null);
+        var download = browse + "&view=" + snap.Id + "&download=" + historical.Id;
+        Assert.Equal(new byte[]{1,0,255},await browser.GetByteArrayAsync(download));
+        using var removed = await Post(browse,("action","deleteCollection"),("version",share.Version),("confirm",true));
+        Assert.Equal(HttpStatusCode.Redirect,removed.StatusCode);
+        using var hidden = await browser.GetAsync(download);
+        Assert.Equal(HttpStatusCode.NotFound,hidden.StatusCode);
+        var deleted = await Db.Set<StorageCollection>().AsNoTracking().SingleAsync(c => c.Id == share.Id);
+        Assert.NotNull(deleted.Expires);
+        using var restore = await Post(browse,("action","recover"),("version",deleted.Version));
+        Assert.Equal(HttpStatusCode.Redirect,restore.StatusCode);
+        Assert.Equal(new byte[]{1,0,255},await browser.GetByteArrayAsync(download));
+    }
+
+    [Fact]
+    public async Task StorageLifecyclePreviewRequiresFreshRuleAndBlobRevision()
+    {
+        var (user,group) = await Setup("lifehttp104");
+        await Grant(group,user,"Contributor");
+        await Grant(group,user,"Storage Blob Data Contributor");
+        var account = Assert.IsType<StorageAccount>(await Service<ComputeService>().Create("storage-accounts",new()
+        {
+            Name="lifehttp104",Group=group.Id,Subscription=group.Subscription.Id
+        }));
+        var store = Service<StorageObjects>();
+        StorageEntry entry;
+        await using (var tx = await Db.Database.BeginTransactionAsync())
+        {
+            var c = await store.Create(account,false,"docs","Private",0);
+            await Db.SaveChangesAsync();
+            entry = await store.Put(account,c,"letters/a",[0,1],"text/plain",null,false);
+            await tx.CommitAsync();
+        }
+        var url = account.Route + "/policies/lifecycle";
+        using var created = await Post(url,("action","save"),("name","coolletters"),("scope","Current"),
+            ("prefix","docs/letters/"),("effect","Cool"),("days",30),("enabled",true));
+        Assert.Equal(HttpStatusCode.Redirect,created.StatusCode);
+        var rule = await Db.Set<StorageLifecycleRule>().AsNoTracking().SingleAsync(r => r.AccountId == account.Id);
+        Assert.DoesNotContain("docs/letters/a",await browser.GetStringAsync(url+"?rule="+rule.Id));
+        Assert.Contains("docs/letters/a",await browser.GetStringAsync(url+"?rule="+rule.Id+"&advance=31"));
+        (string Key, object Value)[] execution = [("action","execute"),("rule",rule.Id),("version",rule.Version),
+            ("entry",entry.Id),("revision",entry.Version),("advance",31),("confirm",true)];
+        using var applied = await Post(url,execution);
+        Assert.Equal(HttpStatusCode.Redirect,applied.StatusCode);
+        using var stale = await Post(url,execution);
+        Assert.Equal(HttpStatusCode.Conflict,stale.StatusCode);
+        Assert.Equal("Cool",(await Db.Set<StorageEntry>().AsNoTracking().SingleAsync(e => e.Id == entry.Id)).Tier);
+    }
+
+    [Fact]
+    public async Task StorageReplicationChecksBothAccountsAndKeepsIndependentBytes()
+    {
+        var (user,group) = await Setup("replicahttp104");
+        await Grant(group,user,"Contributor");
+        var service = Service<ComputeService>();
+        async Task<StorageAccount> Account(string name,bool feed) => Assert.IsType<StorageAccount>(
+            await service.Create("storage-accounts",new(){ Name=name,Group=group.Id,Subscription=group.Subscription.Id,
+                Account=new(){ Versioning=true, ChangeFeed=feed } }));
+        var from = await Account("sourcehttp104",true);
+        var to = await Account("targethttp104",false);
+        var store = Service<StorageObjects>();
+        StorageCollection left,right;
+        await using (var setup = await Db.Database.BeginTransactionAsync())
+        {
+            left = await store.Create(from,false,"letters","Private",0);
+            right = await store.Create(to,false,"copies","Private",0);
+            await Db.SaveChangesAsync();
+            await setup.CommitAsync();
+        }
+        var url = from.Route + "/policies/replication";
+        using var joined = await Post(url,("action","save"),("source",left.Id),("destination",right.Id),("prefix","out/"));
+        Assert.Equal(HttpStatusCode.Redirect,joined.StatusCode);
+        var policy = await Db.Set<StorageReplicationRule>().SingleAsync(r => r.SourceId == left.Id);
+        StorageEntry original;
+        await using (var upload = await Db.Database.BeginTransactionAsync())
+        {
+            original = await store.Put(from,left,"out/a",[0,255],"text/plain",null,false);
+            await upload.CommitAsync();
+        }
+        (string Key, object Value)[] request = [("action","copy"),("source",left.Id),("destination",right.Id),
+            ("rule",policy.Id),("name",original.Path),("confirm",true)];
+        await Grant(await Iam.Scope(from.Id),user,"Storage Blob Data Reader");
+        using var denied = await Post(url,request);
+        Assert.Equal(HttpStatusCode.Forbidden,denied.StatusCode);
+        Assert.Empty(await store.Entries(right.Id,right.Id).ToListAsync());
+        await Grant(await Iam.Scope(to.Id),user,"Storage Blob Data Contributor");
+        using var copied = await Post(url,request);
+        Assert.Equal(HttpStatusCode.Redirect,copied.StatusCode);
+        var replica = await store.Entries(right.Id,right.Id).SingleAsync();
+        Assert.NotEqual(original.ObjectId,replica.ObjectId);
+        Assert.NotEqual(original.PayloadId,replica.PayloadId);
+        Assert.Equal(new byte[]{0,255},await store.Download(replica,default));
+        using var conflict = await Post(url,request);
+        Assert.Equal(HttpStatusCode.BadRequest,conflict.StatusCode);
+    }
+
     [Theory]
     [InlineData("withdraw104")]
     [InlineData("return104")]

@@ -42,6 +42,10 @@ public partial class Program
         builder.Services.AddScoped<IAuthorizationDecisionService, AuthorizationDecisionService>();
         builder.Services.AddScoped<AzureScope.Web.Portal.PortalInventory>();
         builder.Services.AddScoped<ResourceCommands>();
+        builder.Services.AddScoped<StorageAccess>();
+        builder.Services.AddScoped<StorageObjects>();
+        builder.Services.AddScoped<StoragePolicies>();
+        builder.Services.AddSingleton(new StorageLimits(builder.Configuration.GetValue<long?>("Storage:AggregateBytes") ?? 256L * 1024 * 1024));
         builder.Services.AddScoped<ExecutionBoundary>();
         builder.Services.AddScoped<IExecutionBoundary>(sp => sp.GetRequiredService<ExecutionBoundary>());
         builder.Services.AddScoped<IResourceVisibilityPlanner, ResourceVisibilityPlanner>();
@@ -77,7 +81,13 @@ public partial class Program
         var app = builder.Build();
         app.Logger.LogInformation("AzureScope.Web build {BuildId}", typeof(Program).Module.ModuleVersionId);
         using (var scope = app.Services.CreateScope())
-            DatabaseInitializer.Initialize(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+        {
+            var database = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            if (File.Exists(dbPath) && !builder.Configuration.GetValue<bool>("Storage:AllowExistingUpgrade") &&
+                database.Database.GetPendingMigrations().Contains("20261227000100_StorageData"))
+                throw new InvalidOperationException("Validate StorageData on a disposable copy before enabling Storage:AllowExistingUpgrade for this database.");
+            DatabaseInitializer.Initialize(database);
+        }
 
         // Keep error responses independent of the database-backed portal layout.
         app.UseExceptionHandler(handler => handler.Run(async context =>

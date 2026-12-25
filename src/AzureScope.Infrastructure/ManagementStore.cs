@@ -62,6 +62,12 @@ public sealed class ManagementStore(AppDbContext db) : IManagementStore
             await db.SaveChangesAsync();
             return WriteResult.Saved;
         }
+        catch (DbUpdateException error) when (error.InnerException is SqliteException { SqliteExtendedErrorCode: 1811 } sqlite &&
+            sqlite.Message.Contains("Storage policy prerequisites changed",StringComparison.Ordinal))
+        {
+            db.ChangeTracker.Clear();
+            throw new AzureScope.Core.Networking.NetworkError("Storage policy prerequisites changed. Refresh the account and its dependencies.");
+        }
         catch (DbUpdateConcurrencyException)
         {
             db.ChangeTracker.Clear();

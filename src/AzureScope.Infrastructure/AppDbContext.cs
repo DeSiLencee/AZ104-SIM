@@ -17,6 +17,23 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
+        foreach (var change in ChangeTracker.Entries<Core.Compute.StorageAccount>().Where(e => e.State == EntityState.Modified))
+        {
+            var current = change.Entity.Settings;
+            var old = change.Property(a => a.Settings).OriginalValue;
+            if (old.Redundancy == "LRS" && current.Redundancy == "GRS" &&
+                await (from c in Set<Core.Compute.StorageCollection>() join e in Set<Core.Compute.StorageEntry>()
+                    on c.Id equals e.CollectionId where c.AccountId == change.Entity.Id && e.Tier == "Archive" select e.Id).AnyAsync(cancellationToken))
+                throw new Core.Networking.NetworkError("Rehydrate archived blobs before enabling geo-replication.");
+            if (old.Versioning && !current.Versioning || old.ChangeFeed && !current.ChangeFeed)
+            {
+                var owned = Set<Core.Compute.StorageCollection>().Where(c => c.AccountId == change.Entity.Id).Select(c => c.Id);
+                if (await Set<Core.Compute.StorageReplicationRule>().AnyAsync(r =>
+                    owned.Contains(r.SourceId) && (!current.Versioning || !current.ChangeFeed) ||
+                    owned.Contains(r.DestinationId) && !current.Versioning, cancellationToken))
+                    throw new Core.Networking.NetworkError("Remove the object replication policy before disabling its prerequisites.");
+            }
+        }
         // Include surviving account concurrency tokens in the same save as FK cleanup.
         var removed = ChangeTracker.Entries<Core.Networking.Subnet>()
             .Where(entry => entry.State == EntityState.Deleted).Select(entry => entry.Entity.Id).ToArray();
@@ -45,6 +62,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     protected override void OnModelCreating(ModelBuilder model)
     {
         NetworkStore.Configure(model);
+        StorageDataMapping.Configure(model);
         ComputeStore.Configure(model);
         DirectoryStore.Configure(model);
         GroupStore.Configure(model);

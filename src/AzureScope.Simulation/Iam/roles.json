@@ -633,5 +633,89 @@
       "roleType": "BuiltInRole",
       "type": "Microsoft.Authorization/roleDefinitions"
     }
+  },
+  {
+    "category": "Storage",
+    "url": "https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/storage#storage-blob-data-owner",
+    "definition": {
+      "assignableScopes": [
+        "/"
+      ],
+      "description": "Allows for full access to Azure Storage blob containers and data, including assigning POSIX access control.",
+      "id": "/providers/Microsoft.Authorization/roleDefinitions/b7e6dc6d-f1e8-4753-8033-0f276bb0955b",
+      "name": "b7e6dc6d-f1e8-4753-8033-0f276bb0955b",
+      "permissions": [
+        {
+          "actions": [
+            "Microsoft.Storage/storageAccounts/blobServices/containers/*",
+            "Microsoft.Storage/storageAccounts/blobServices/generateUserDelegationKey/action"
+          ],
+          "notActions": [],
+          "dataActions": [
+            "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/*"
+          ],
+          "notDataActions": []
+        }
+      ],
+      "roleName": "Storage Blob Data Owner",
+      "roleType": "BuiltInRole",
+      "type": "Microsoft.Authorization/roleDefinitions"
+    }
+  },
+  {
+    "category": "Storage",
+    "url": "https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/storage#storage-file-data-privileged-contributor",
+    "definition": {
+      "assignableScopes": [
+        "/"
+      ],
+      "description": "Customer has read, write, delete and modify NTFS permission access on Azure Storage file shares.",
+      "id": "/providers/Microsoft.Authorization/roleDefinitions/69566ab7-960f-475b-8e7c-b3118f30c6bd",
+      "name": "69566ab7-960f-475b-8e7c-b3118f30c6bd",
+      "permissions": [
+        {
+          "actions": [],
+          "notActions": [],
+          "dataActions": [
+            "Microsoft.Storage/storageAccounts/fileServices/fileshares/files/read",
+            "Microsoft.Storage/storageAccounts/fileServices/fileshares/files/write",
+            "Microsoft.Storage/storageAccounts/fileServices/fileshares/files/delete",
+            "Microsoft.Storage/storageAccounts/fileServices/fileshares/files/modifypermissions/action",
+            "Microsoft.Storage/storageAccounts/fileServices/readFileBackupSemantics/action",
+            "Microsoft.Storage/storageAccounts/fileServices/writeFileBackupSemantics/action"
+          ],
+          "notDataActions": []
+        }
+      ],
+      "roleName": "Storage File Data Privileged Contributor",
+      "roleType": "BuiltInRole",
+      "type": "Microsoft.Authorization/roleDefinitions"
+    }
+  },
+  {
+    "category": "Storage",
+    "url": "https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/storage#storage-file-data-privileged-reader",
+    "definition": {
+      "assignableScopes": [
+        "/"
+      ],
+      "description": "Customer has read access on Azure Storage file shares.",
+      "id": "/providers/Microsoft.Authorization/roleDefinitions/b8eda974-7b85-4f76-af95-65846b26df6d",
+      "name": "b8eda974-7b85-4f76-af95-65846b26df6d",
+      "permissions": [
+        {
+          "actions": [],
+          "notActions": [],
+          "dataActions": [
+            "Microsoft.Storage/storageAccounts/fileServices/fileshares/files/read",
+            "Microsoft.Storage/storageAccounts/fileServices/readFileBackupSemantics/action"
+          ],
+          "notDataActions": []
+        }
+      ],
+      "roleName": "Storage File Data Privileged Reader",
+      "roleType": "BuiltInRole",
+      "type": "Microsoft.Authorization/roleDefinitions"
+    }
   }
 ]

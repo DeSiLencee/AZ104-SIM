@@ -98,8 +98,10 @@ public sealed class RequirementResolver(IamService iam, IComputeStore compute, I
                         StorageAccount.ResourceType + "/fileServices/write" or StorageAccount.ResourceType + "/fileServices/read" => "fileServices",
                         _ => throw new IamError("Invalid service operation.")
                     };
-                    Need(request.Operation!, AuthorizationTarget.Below(root, StorageAccount.ResourceType + "/" + service,
-                        service + "/default", "default"), "Configure service properties");
+                    var persisted = await iam.StorageService(root,service == "fileServices");
+                    var serviceTarget = persisted == null ? AuthorizationTarget.Below(root, StorageAccount.ResourceType + "/" + service,
+                        service + "/default", "default") : AuthorizationTarget.Existing(persisted);
+                    Need(request.Operation!, serviceTarget, "Configure service properties");
                     break;
                 }
                 case Workflow.CreateStorage:

@@ -17,6 +17,8 @@ public sealed class AssignmentStore(AppDbContext db) : IAssignmentStore
         assignment.Property(x=>x.Scope).UseCollation("NOCASE");
         assignment.Property(x=>x.Version).IsConcurrencyToken();
         assignment.HasIndex(x=>new{x.TenantId,x.Scope,x.RoleId,x.PrincipalId}).IsUnique();
+        assignment.HasOne<AzureScope.Core.Compute.StorageServiceScope>().WithMany().HasForeignKey(x => x.ServiceScopeId).OnDelete(DeleteBehavior.Cascade);
+        assignment.HasOne<AzureScope.Core.Compute.StorageCollection>().WithMany().HasForeignKey(x => x.CollectionId).OnDelete(DeleteBehavior.Cascade);
         assignment.HasOne<Subscription>().WithMany().HasForeignKey(x=>x.SubscriptionId).OnDelete(DeleteBehavior.Cascade);
         assignment.HasOne<ResourceGroup>().WithMany().HasForeignKey(x=>x.GroupId).OnDelete(DeleteBehavior.Cascade);
         assignment.HasOne<AzureScope.Core.Compute.ComputeResource>().WithMany().HasForeignKey(x=>x.ComputeId).OnDelete(DeleteBehavior.Cascade);
@@ -44,11 +46,17 @@ public sealed class AssignmentStore(AppDbContext db) : IAssignmentStore
         }
     }
 
+    public Task<List<AzureScope.Core.Compute.StorageServiceScope>> StorageServices(Guid? id = null) =>
+        db.Set<AzureScope.Core.Compute.StorageServiceScope>().AsNoTracking().Where(s => id == null || s.Id == id).ToListAsync();
+
+    public Task<List<AzureScope.Core.Compute.StorageCollection>> StorageCollections(Guid? id = null) =>
+        db.Set<AzureScope.Core.Compute.StorageCollection>().AsNoTracking().Where(c => c.Expires == null && (id == null || c.Id == id)).ToListAsync();
+
     public Task<List<RoleAssignment>> ForTenant(Guid tenant) => db.Set<RoleAssignment>()
         .AsNoTracking().Where(row => row.TenantId == tenant).ToListAsync();
     public Task<List<RoleAssignment>> Direct(AssignmentScope scope) => db.Set<RoleAssignment>()
         .Where(x=>x.TenantId==scope.Subscription.TenantId && x.SubscriptionId==scope.Subscription.Id &&
-            x.Scope==scope.ArmId && (x.ComputeId??x.NetworkId??x.GroupId??x.SubscriptionId)==scope.Id).ToListAsync();
+            x.Scope==scope.ArmId && (x.CollectionId??x.ServiceScopeId??x.ComputeId??x.NetworkId??x.GroupId??x.SubscriptionId)==scope.Id).ToListAsync();
     public Task<List<CustomRole>> Definitions(Guid tenant)=>db.Set<CustomRole>().AsNoTracking()
         .Where(x=>x.TenantId==tenant).OrderBy(x=>x.NameKey).ToListAsync();
 

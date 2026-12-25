@@ -153,12 +153,12 @@ internal sealed class PortalAuthorizationFilter(ICurrentIdentityContext identity
         var method = context.HandlerMethod?.MethodInfo.Name;
         var allowed = safe ? page is "/Index" or "/Dashboard" or "/AllServices" or "/Service" or "/CreateResource"
             or "/ResourceGroupsList" or "/Subscriptions" or "/GroupDetail" or "/SubscriptionDetail" or "/Compute"
-            or "/Network" or "/ActivityLog" or "/CreateGroup" or "/CreateNetwork" or "/CreateCompute" or "/Iam"
+            or "/StoragePolicies" or "/StorageBrowser" or "/Network" or "/ActivityLog" or "/CreateGroup" or "/CreateNetwork" or "/CreateCompute" or "/Iam"
             or "/CustomRoles" or "/AuthorizationPreview" or "/Traffic" :
             HttpMethods.IsPost(request.Method) && (page, method) switch
             {
                 ("/GroupDetail", "OnPostDeleteAsync" or "OnPostTagsAsync") => true,
-                ("/Traffic" or "/Compute" or "/Network" or "/Iam" or "/CustomRoles" or "/CreateGroup" or "/CreateCompute" or "/CreateNetwork", "OnPostAsync") => true,
+                ("/StoragePolicies" or "/StorageBrowser" or "/Traffic" or "/Compute" or "/Network" or "/Iam" or "/CustomRoles" or "/CreateGroup" or "/CreateCompute" or "/CreateNetwork", "OnPostAsync") => true,
                 _ => false
             };
         if (identity.Current.Mode == IdentityMode.RecoveryRequired && page != "/Index")

@@ -1,0 +1,56 @@
+@model StoragePoliciesModel
+<nav><a href="@Model.Account.Route">@Model.Account.Name</a> / @Model.Title</nav>
+
+@if(Model.Replication){
+    if(Model.Write){
+        <form method="post"><label>Source container <select required name="source">@foreach(var c in Model.Sources){<option value="@c.Id">@c.Name</option>}</select></label>
+        <label>Destination account / container <select required name="destination">@foreach(var d in Model.Destinations){<option value="@d.Id">@d.Label</option>}</select></label>
+        <label>Prefix filter <input name="prefix"/></label><button name="action" value="save">Create policy</button></form>
+    }
+    <p>Local relationship configuration. Automatic change-feed delivery is unavailable.</p>
+    <table><thead><tr><th>Policy ID</th><th>Source</th><th>Destination</th><th>Prefix</th><th></th></tr></thead><tbody>
+    @foreach(var link in Model.Links){
+        <tr><td>@link.Id</td><td>@Model.Sources.Single(c => c.Id == link.SourceId).Name</td>
+        <td>@Model.Destinations.Single(d => d.Id == link.DestinationId).Label</td><td>@link.Prefix</td><td>
+        @if(Model.Write){<form method="post"><input type="hidden" name="rule" value="@link.Id"/><input type="hidden" name="source" value="@link.SourceId"/>
+            <input type="hidden" name="destination" value="@link.DestinationId"/><label>New source blob name <input required name="name"/></label>
+            <label><input required type="checkbox" name="confirm" value="true"/> Confirm destination copy</label>
+            <button name="action" value="copy">Simulate initial replication</button></form>}
+        @if(Model.Delete){<form method="post"><input type="hidden" name="rule" value="@link.Id"/><input type="hidden" name="source" value="@link.SourceId"/>
+            <input type="hidden" name="destination" value="@link.DestinationId"/><label><input required type="checkbox" name="confirm" value="true"/> Confirm</label>
+            <button name="action" value="remove">Remove policy</button></form>}</td></tr>
+    }</tbody></table>
+}else{
+    <p>Block blobs · current objects, previous versions and snapshots</p>
+    @foreach(var r in Model.Rules.Cast<StorageLifecycleRule?>().Append(null)){
+        if(r == null && !Model.Write){continue;}
+        <details open="@(r == null)"><summary>@(r?.Name ?? "Add a rule")</summary>
+        <form method="post"><input type="hidden" name="rule" value="@r?.Id"/><input type="hidden" name="version" value="@r?.Version"/>
+            <label>Rule name <input name="name" value="@r?.Name" required/></label>
+            <label>Enabled <input type="checkbox" name="enabled" checked="@(r?.Enabled ?? true)" value="true"/></label>
+            <label>Blob prefix <input name="prefix" value="@r?.Prefix" placeholder="container/folder"/></label>
+            <label>Apply rule to <select name="scope">@foreach(var target in new[]{"Current","Version","Blob snapshot"}){<option selected="@(target == r?.Scope)">@target</option>}</select></label>
+            <label>Blob index tag key (current blobs) <input name="tagKey" value="@r?.TagKey"/></label>
+            <label>Tag value equals <input name="tagValue" value="@r?.TagValue"/></label>
+            <label>Days since modification (current) or creation (history) <input type="number" min="0" max="36500" name="days" value="@(r?.Days ?? 30)"/></label>
+            <label>Action <select name="effect">@foreach(var a in new[]{"Cool","Cold","Archive","Delete"}){<option selected="@(a == r?.Action)">@a</option>}</select></label>
+            @if(Model.Write){<button name="action" value="save">Save</button>}
+            @if(r != null && Model.Delete){<label><input type="checkbox" name="confirm" value="true"/> Confirm removal</label><button name="action" value="remove">Remove rule</button>}
+        </form>
+        @if(r != null && Model.ReadData){
+            <form method="get"><input type="hidden" name="rule" value="@r.Id"/><label>Simulated days ahead <input type="number" name="advance" min="0" max="36500" value="@Model.Advance"/></label>
+            <button>Preview local simulation</button></form>
+        }</details>
+    }
+    @if(Model.Preview is {} selected){
+        <h2>Preview · @selected.Name</h2>
+        @if(Model.Candidates.Count == 0){<p>No eligible objects.</p>}
+        @foreach(var item in Model.Candidates){
+            <form method="post"><strong>@item.Collection.Name/@item.Entry.Path</strong> · @selected.Action
+            <input type="hidden" name="entry" value="@item.Entry.Id"/><input type="hidden" name="revision" value="@item.Entry.Version"/>
+            <input type="hidden" name="rule" value="@selected.Id"/><input type="hidden" name="version" value="@selected.Version"/>
+            <input type="hidden" name="advance" value="@Model.Advance"/><label><input required type="checkbox" name="confirm" value="true"/> Confirm this object</label>
+            <button name="action" value="execute">Apply simulation</button></form>
+        }
+    }
+}

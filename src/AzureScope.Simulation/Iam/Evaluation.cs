@@ -22,7 +22,7 @@ public sealed record Operation(string Id,string Target,bool Data,string Descript
         Target.Equals(scope.Kind switch {
             "Subscription"=>"Microsoft.Resources/subscriptions",
             "Group"=>"Microsoft.Resources/subscriptions/resourceGroups",
-            "Analysis"=>scope.Type,
+            "Analysis" or "StorageService" or "StorageCollection"=>scope.Type,
             _=>string.Join("/",scope.ArmId.Split('/').TakeLast(3).Take(2))
         },StringComparison.OrdinalIgnoreCase);
 }
@@ -109,6 +109,8 @@ public sealed partial class IamService
     {
         var target=await Scope(id);
         var path=new List<AssignmentScope>{target};
+        if (target.ServiceScopeId is Guid serviceScope) path.Add(await Scope(serviceScope));
+        if (target.StorageAccountId is Guid account) path.Add(await Scope(account));
         if(target.Group is {} group && target.Id!=group.Id) path.Add(await Scope(group.Id));
         if(target.Kind!="Subscription") path.Add(await Scope(target.Subscription.Id));
         if(path.Any(s=>s.Subscription.Id!=target.Subscription.Id || s.Subscription.TenantId!=target.Subscription.TenantId)
