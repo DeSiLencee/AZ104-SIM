@@ -1,0 +1,516 @@
+inventory http://127.0.0.1:56121/
+[ 40, 'rgb(0, 120, 212)' ] 216
+inventory http://127.0.0.1:56121/create
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/all-resources
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/resource-groups
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/subscriptions
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/management-groups
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/policy
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/cost-management
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/entra
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/virtual-machines
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/scale-sets
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/availability-sets
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/disks
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/images
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/app-services
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/container-instances
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/container-registries
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/virtual-networks
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/network-security-groups
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/network-interfaces
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/public-ip-addresses
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/load-balancers
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/application-gateways
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/route-tables
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/dns-zones
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/private-dns-zones
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/bastion
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/virtual-network-gateways
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/network-watcher
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/private-endpoints
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/storage-accounts
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/monitor
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/log-analytics
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/recovery-vaults
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/backup-vaults
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/quickstart
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/foundry
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/kubernetes
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/defender
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/templates
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/functions
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/sql
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/cosmos
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/advisor
+inventory http://127.0.0.1:56121/all-services
+inventory http://127.0.0.1:56121/services/help-support
+PASS inventory
+service-navigation http://127.0.0.1:56121/
+service-navigation http://127.0.0.1:56121/all-services
+service-navigation http://127.0.0.1:56121/services/virtual-networks
+locator.click: Timeout 3000ms exceeded.
+Call log:
+[2m  - waiting for locator('#portal-menu').getByRole('link', { name: 'Virtual network', exact: true })[22m
+
+    at navigate (/private/tmp/as51221/tests/browser/service-navigation.mjs:8:32)
+    at async Array.verifyServiceNavigation (/private/tmp/as51221/tests/browser/service-navigation.mjs:27:9)
+    at async file:///private/tmp/as51221/run.mjs:11:5 {
+  log: [
+    "  - waiting for locator('#portal-menu').getByRole('link', { name: 'Virtual network', exact: true })"
+  ],
+  name: 'TimeoutError'
+}
+Home
+›
+Virtual networks
+Virtual networks
+Create
+Refresh
+Subscription filter — none selected shows all
+ AzureScope Lab Subscription Apply filter
+Filter items
+Resource group 
+All
+Location 
+All
+Name	Resource group	Location	Subscription
+No virtual networks to display.
+
+AzureScope simulator · Evaluate traffic
+
+Microsoft Learn documentation (external)
+portal-smoke http://127.0.0.1:56121/
+portal-smoke http://127.0.0.1:56121/
+portal-smoke http://127.0.0.1:56121/all-services
+Error: favorite toggle
+    at check (file:///private/tmp/as51221/tests/browser/portal-smoke.mjs:8:57)
+    at Array.verifyPortal (file:///private/tmp/as51221/tests/browser/portal-smoke.mjs:20:5)
+    at async file:///private/tmp/as51221/run.mjs:11:5
+Home
+›
+All services
+All services
+All General Identity Compute Containers Networking Storage Management + governance AI Security Databases
+Filter services
+General
+All resources
+Application Templates
+Cost Management + Billing
+Help + support
+Management groups
+Policy
+Quickstart Center
+Resource groups
+Subscriptions
+Identity
+Microsoft Entra ID
+Compute
+App Services
+Availability sets
+Disks
+Function App
+Im
+networking http://127.0.0.1:56121/resource-groups/create
+networking http://127.0.0.1:56121/resource-groups/create
+networking http://127.0.0.1:56121/resource-groups/1efbeebc-1b3b-45b1-9517-2694832de5b9
+failed http://127.0.0.1:56121/icons/portal.svg
+networking http://127.0.0.1:56121/services/virtual-networks
+networking http://127.0.0.1:56121/network/create/vnet
+networking http://127.0.0.1:56121/network/create/vnet
+networking http://127.0.0.1:56121/network/create/vnet
+networking http://127.0.0.1:56121/network/create/vnet
+networking http://127.0.0.1:56121/network/create/vnet
+networking http://127.0.0.1:56121/network/5b4d5050-82a2-4657-8548-f20a385cbf2f
+networking http://127.0.0.1:56121/network/5b4d5050-82a2-4657-8548-f20a385cbf2f?tab=Properties
+networking http://127.0.0.1:56121/network/5b4d5050-82a2-4657-8548-f20a385cbf2f?tab=Tags
+networking http://127.0.0.1:56121/network/5b4d5050-82a2-4657-8548-f20a385cbf2f?tab=Tags
+networking http://127.0.0.1:56121/network/5b4d5050-82a2-4657-8548-f20a385cbf2f?tab=Activity%20log
+networking http://127.0.0.1:56121/network/5b4d5050-82a2-4657-8548-f20a385cbf2f?tab=Address%20space
+networking http://127.0.0.1:56121/network/5b4d5050-82a2-4657-8548-f20a385cbf2f?tab=Address%20space
+networking http://127.0.0.1:56121/network/5b4d5050-82a2-4657-8548-f20a385cbf2f?tab=Subnets
+networking http://127.0.0.1:56121/network/5b4d5050-82a2-4657-8548-f20a385cbf2f?tab=Subnets&editor=Subnet
+networking http://127.0.0.1:56121/network/5b4d5050-82a2-4657-8548-f20a385cbf2f?tab=Subnets&editor=Subnet
+networking http://127.0.0.1:56121/network/5b4d5050-82a2-4657-8548-f20a385cbf2f?tab=Subnets
+networking http://127.0.0.1:56121/services/network-security-groups
+networking http://127.0.0.1:56121/network/create/nsg
+networking http://127.0.0.1:56121/network/create/nsg
+networking http://127.0.0.1:56121/network/create/nsg
+networking http://127.0.0.1:56121/network/efe34d43-ac48-4cc3-beef-c53d83c30842
+networking http://127.0.0.1:56121/network/efe34d43-ac48-4cc3-beef-c53d83c30842?tab=Inbound%20security%20rules
+networking http://127.0.0.1:56121/network/efe34d43-ac48-4cc3-beef-c53d83c30842?tab=Inbound%20security%20rules&editor=Rule
+networking http://127.0.0.1:56121/network/efe34d43-ac48-4cc3-beef-c53d83c30842?tab=Inbound%20security%20rules
+networking http://127.0.0.1:56121/network/efe34d43-ac48-4cc3-beef-c53d83c30842?tab=Inbound%20security%20rules&editor=Rule&child=6afa20de-13e9-4fc5-a89e-fef2e83b65d8
+networking http://127.0.0.1:56121/network/efe34d43-ac48-4cc3-beef-c53d83c30842?tab=Inbound%20security%20rules
+networking http://127.0.0.1:56121/network/efe34d43-ac48-4cc3-beef-c53d83c30842?tab=Outbound%20security%20rules
+networking http://127.0.0.1:56121/network/efe34d43-ac48-4cc3-beef-c53d83c30842?tab=Subnets
+networking http://127.0.0.1:56121/network/efe34d43-ac48-4cc3-beef-c53d83c30842?tab=Subnets&editor=Associate
+networking http://127.0.0.1:56121/network/efe34d43-ac48-4cc3-beef-c53d83c30842?tab=Subnets
+networking http://127.0.0.1:56121/network/efe34d43-ac48-4cc3-beef-c53d83c30842?tab=Subnets&editor=Delete
+networking http://127.0.0.1:56121/network/efe34d43-ac48-4cc3-beef-c53d83c30842?tab=Subnets&editor=Delete
+networking http://127.0.0.1:56121/traffic
+networking http://127.0.0.1:56121/traffic
+networking http://127.0.0.1:56121/traffic
+networking http://127.0.0.1:56121/services/virtual-networks
+networking http://127.0.0.1:56121/network/create/vnet
+networking http://127.0.0.1:56121/network/create/vnet
+networking http://127.0.0.1:56121/network/create/vnet
+networking http://127.0.0.1:56121/network/create/vnet
+networking http://127.0.0.1:56121/network/create/vnet
+networking http://127.0.0.1:56121/network/6e755c59-154b-4b1a-afc5-0a90495631bb
+networking http://127.0.0.1:56121/services/virtual-networks
+networking http://127.0.0.1:56121/network/create/vnet
+networking http://127.0.0.1:56121/network/create/vnet
+networking http://127.0.0.1:56121/network/create/vnet
+networking http://127.0.0.1:56121/network/create/vnet
+networking http://127.0.0.1:56121/network/create/vnet
+networking http://127.0.0.1:56121/network/c5a2eed2-4be7-4948-a16d-ee4d58c66909
+networking http://127.0.0.1:56121/network/5b4d5050-82a2-4657-8548-f20a385cbf2f
+networking http://127.0.0.1:56121/network/5b4d5050-82a2-4657-8548-f20a385cbf2f?tab=Peerings
+networking http://127.0.0.1:56121/network/5b4d5050-82a2-4657-8548-f20a385cbf2f?tab=Peerings&editor=Peer
+networking http://127.0.0.1:56121/network/5b4d5050-82a2-4657-8548-f20a385cbf2f?tab=Peerings&editor=Peer
+networking http://127.0.0.1:56121/network/5b4d5050-82a2-4657-8548-f20a385cbf2f?tab=Peerings
+networking http://127.0.0.1:56121/network/5b4d5050-82a2-4657-8548-f20a385cbf2f?tab=Peerings&editor=Peer&child=37ca0c2c-422f-43c6-ac78-33890aa0bd40
+networking http://127.0.0.1:56121/network/5b4d5050-82a2-4657-8548-f20a385cbf2f?tab=Peerings
+failed http://127.0.0.1:56121/js/network.js
+failed http://127.0.0.1:56121/icons/portal.svg
+failed http://127.0.0.1:56121/js/preferences.js?v=3.2
+failed http://127.0.0.1:56121/js/resource-views.js
+networking http://127.0.0.1:56121/services/all-resources
+networking http://127.0.0.1:56121/resource-groups/1efbeebc-1b3b-45b1-9517-2694832de5b9
+networking http://127.0.0.1:56121/resource-groups/1efbeebc-1b3b-45b1-9517-2694832de5b9?section=deployments
+networking http://127.0.0.1:56121/
+networking http://127.0.0.1:56121/network/efe34d43-ac48-4cc3-beef-c53d83c30842
+networking http://127.0.0.1:56121/network/efe34d43-ac48-4cc3-beef-c53d83c30842?tab=Inbound%20security%20rules
+networking http://127.0.0.1:56121/network/5b4d5050-82a2-4657-8548-f20a385cbf2f?tab=Subnets
+networking http://127.0.0.1:56121/network/efe34d43-ac48-4cc3-beef-c53d83c30842?tab=Inbound%20security%20rules
+networking http://127.0.0.1:56121/network/5b4d5050-82a2-4657-8548-f20a385cbf2f?tab=Subnets
+networking http://127.0.0.1:56121/network/efe34d43-ac48-4cc3-beef-c53d83c30842?tab=Inbound%20security%20rules
+networking http://127.0.0.1:56121/network/5b4d5050-82a2-4657-8548-f20a385cbf2f?tab=Subnets
+networking http://127.0.0.1:56121/network/efe34d43-ac48-4cc3-beef-c53d83c30842?tab=Inbound%20security%20rules
+networking http://127.0.0.1:56121/network/5b4d5050-82a2-4657-8548-f20a385cbf2f?tab=Subnets
+networking http://127.0.0.1:56121/network/efe34d43-ac48-4cc3-beef-c53d83c30842?tab=Inbound%20security%20rules
+networking http://127.0.0.1:56121/network/5b4d5050-82a2-4657-8548-f20a385cbf2f?tab=Subnets
+networking http://127.0.0.1:56121/network/5b4d5050-82a2-4657-8548-f20a385cbf2f
+networking http://127.0.0.1:56121/network/5b4d5050-82a2-4657-8548-f20a385cbf2f?tab=Peerings
+networking http://127.0.0.1:56121/network/5b4d5050-82a2-4657-8548-f20a385cbf2f?tab=Peerings&editor=DeletePeer&child=37ca0c2c-422f-43c6-ac78-33890aa0bd40
+networking http://127.0.0.1:56121/network/5b4d5050-82a2-4657-8548-f20a385cbf2f?tab=Peerings
+failed http://127.0.0.1:56121/icons/portal.svg
+failed http://127.0.0.1:56121/js/preferences.js?v=3.2
+failed http://127.0.0.1:56121/js/resource-views.js
+networking http://127.0.0.1:56121/network/6e755c59-154b-4b1a-afc5-0a90495631bb
+networking http://127.0.0.1:56121/network/6e755c59-154b-4b1a-afc5-0a90495631bb?tab=Peerings
+networking http://127.0.0.1:56121/network/6e755c59-154b-4b1a-afc5-0a90495631bb?tab=Peerings&editor=DeletePeer&child=4ec6fe64-1e2d-43b7-964d-7d4b9f90b79d
+networking http://127.0.0.1:56121/network/6e755c59-154b-4b1a-afc5-0a90495631bb?tab=Peerings
+failed http://127.0.0.1:56121/js/network.js
+failed http://127.0.0.1:56121/icons/portal.svg
+failed http://127.0.0.1:56121/js/preferences.js?v=3.2
+failed http://127.0.0.1:56121/js/resource-views.js
+networking http://127.0.0.1:56121/network/efe34d43-ac48-4cc3-beef-c53d83c30842
+networking http://127.0.0.1:56121/network/efe34d43-ac48-4cc3-beef-c53d83c30842?tab=Network%20interfaces
+networking http://127.0.0.1:56121/network/efe34d43-ac48-4cc3-beef-c53d83c30842?tab=Inbound%20security%20rules
+networking http://127.0.0.1:56121/network/efe34d43-ac48-4cc3-beef-c53d83c30842?tab=Inbound%20security%20rules&editor=DeleteRule&child=6afa20de-13e9-4fc5-a89e-fef2e83b65d8
+networking http://127.0.0.1:56121/network/efe34d43-ac48-4cc3-beef-c53d83c30842?tab=Inbound%20security%20rules
+networking http://127.0.0.1:56121/network/efe34d43-ac48-4cc3-beef-c53d83c30842?tab=Subnets
+networking http://127.0.0.1:56121/network/efe34d43-ac48-4cc3-beef-c53d83c30842?tab=Subnets&editor=Dissociate&child=fb6baab7-d62b-434e-ad29-f466d9a307f8
+networking http://127.0.0.1:56121/network/efe34d43-ac48-4cc3-beef-c53d83c30842?tab=Subnets
+failed http://127.0.0.1:56121/js/network.js
+failed http://127.0.0.1:56121/icons/portal.svg
+failed http://127.0.0.1:56121/js/preferences.js?v=3.2
+failed http://127.0.0.1:56121/js/resource-views.js
+networking http://127.0.0.1:56121/network/5b4d5050-82a2-4657-8548-f20a385cbf2f
+networking http://127.0.0.1:56121/network/5b4d5050-82a2-4657-8548-f20a385cbf2f?tab=Overview&editor=Delete
+networking http://127.0.0.1:56121/services/virtual-networks
+networking http://127.0.0.1:56121/network/efe34d43-ac48-4cc3-beef-c53d83c30842
+networking http://127.0.0.1:56121/network/efe34d43-ac48-4cc3-beef-c53d83c30842?tab=Overview&editor=Delete
+networking http://127.0.0.1:56121/services/network-security-groups
+networking http://127.0.0.1:56121/network/6e755c59-154b-4b1a-afc5-0a90495631bb
+networking http://127.0.0.1:56121/network/6e755c59-154b-4b1a-afc5-0a90495631bb?tab=Overview&editor=Delete
+networking http://127.0.0.1:56121/services/virtual-networks
+networking http://127.0.0.1:56121/resource-groups/1efbeebc-1b3b-45b1-9517-2694832de5b9
+networking http://127.0.0.1:56121/resource-groups/1efbeebc-1b3b-45b1-9517-2694832de5b9?section=delete
+networking http://127.0.0.1:56121/services/resource-groups
+PASS networking
+compute http://127.0.0.1:56121/resource-groups/create
+compute http://127.0.0.1:56121/resource-groups/create
+compute http://127.0.0.1:56121/resource-groups/1069668a-7533-4667-9996-b846ea01da1d
+failed http://127.0.0.1:56121/js/portal.js?v=MXThaOXCps4DO0eHejFNsRbWwIyh5I4BMM3pHRQ7NnI
+compute http://127.0.0.1:56121/network/create/vnet
+compute http://127.0.0.1:56121/network/create/vnet
+compute http://127.0.0.1:56121/network/25172a4b-18ed-41dd-a4fd-edafe7e906cb
+compute http://127.0.0.1:56121/services/availability-sets
+compute http://127.0.0.1:56121/compute/create/availability-sets
+compute http://127.0.0.1:56121/compute/create/availability-sets
+compute http://127.0.0.1:56121/compute/9c743a76-1434-4b4b-a863-9547e0f856b0
+compute http://127.0.0.1:56121/services/virtual-machines
+compute http://127.0.0.1:56121/compute/create/virtual-machines
+compute http://127.0.0.1:56121/compute/create/virtual-machines
+compute http://127.0.0.1:56121/compute/create/virtual-machines
+compute http://127.0.0.1:56121/compute/create/virtual-machines
+compute http://127.0.0.1:56121/compute/create/virtual-machines
+compute http://127.0.0.1:56121/compute/859059b6-6321-4581-89b4-4660aaf40580
+compute http://127.0.0.1:56121/compute/859059b6-6321-4581-89b4-4660aaf40580?tab=Overview
+compute http://127.0.0.1:56121/compute/859059b6-6321-4581-89b4-4660aaf40580?tab=Overview
+compute http://127.0.0.1:56121/compute/859059b6-6321-4581-89b4-4660aaf40580?tab=Overview
+compute http://127.0.0.1:56121/compute/859059b6-6321-4581-89b4-4660aaf40580?tab=Overview
+compute http://127.0.0.1:56121/compute/859059b6-6321-4581-89b4-4660aaf40580?tab=Size
+compute http://127.0.0.1:56121/compute/859059b6-6321-4581-89b4-4660aaf40580?tab=Size
+compute http://127.0.0.1:56121/compute/859059b6-6321-4581-89b4-4660aaf40580?tab=Overview
+compute http://127.0.0.1:56121/services/disks
+compute http://127.0.0.1:56121/compute/create/disks
+compute http://127.0.0.1:56121/compute/create/disks
+compute http://127.0.0.1:56121/compute/5bdf44db-6a92-4cda-8fed-24a28d7dd2af
+compute http://127.0.0.1:56121/compute/859059b6-6321-4581-89b4-4660aaf40580
+compute http://127.0.0.1:56121/compute/859059b6-6321-4581-89b4-4660aaf40580?tab=Disks
+compute http://127.0.0.1:56121/compute/859059b6-6321-4581-89b4-4660aaf40580?tab=Disks
+compute http://127.0.0.1:56121/compute/5bdf44db-6a92-4cda-8fed-24a28d7dd2af
+compute http://127.0.0.1:56121/compute/5bdf44db-6a92-4cda-8fed-24a28d7dd2af?tab=Delete
+compute http://127.0.0.1:56121/compute/5bdf44db-6a92-4cda-8fed-24a28d7dd2af?tab=Delete
+compute http://127.0.0.1:56121/compute/5bdf44db-6a92-4cda-8fed-24a28d7dd2af?tab=Size%20%2B%20performance
+compute http://127.0.0.1:56121/compute/5bdf44db-6a92-4cda-8fed-24a28d7dd2af?tab=Size%20%2B%20performance
+compute http://127.0.0.1:56121/compute/859059b6-6321-4581-89b4-4660aaf40580
+compute http://127.0.0.1:56121/compute/859059b6-6321-4581-89b4-4660aaf40580?tab=Disks
+compute http://127.0.0.1:56121/compute/859059b6-6321-4581-89b4-4660aaf40580?tab=Disks
+failed http://127.0.0.1:56121/js/compute.js
+failed http://127.0.0.1:56121/icons/portal.svg
+failed http://127.0.0.1:56121/js/preferences.js?v=3.2
+failed http://127.0.0.1:56121/js/resource-views.js
+compute http://127.0.0.1:56121/services/network-interfaces
+compute http://127.0.0.1:56121/compute/create/network-interfaces
+compute http://127.0.0.1:56121/compute/create/network-interfaces
+compute http://127.0.0.1:56121/compute/776fb777-fa20-4b1c-b429-e02abff136ed
+compute http://127.0.0.1:56121/compute/776fb777-fa20-4b1c-b429-e02abff136ed?tab=IP%20configurations
+compute http://127.0.0.1:56121/compute/776fb777-fa20-4b1c-b429-e02abff136ed?tab=IP%20configurations
+compute http://127.0.0.1:56121/compute/776fb777-fa20-4b1c-b429-e02abff136ed?tab=Overview
+compute http://127.0.0.1:56121/compute/776fb777-fa20-4b1c-b429-e02abff136ed?tab=Network%20security%20group
+compute http://127.0.0.1:56121/compute/776fb777-fa20-4b1c-b429-e02abff136ed?tab=Network%20security%20group
+compute http://127.0.0.1:56121/services/public-ip-addresses
+compute http://127.0.0.1:56121/compute/create/public-ip-addresses
+compute http://127.0.0.1:56121/compute/create/public-ip-addresses
+compute http://127.0.0.1:56121/compute/75ece9ac-7a6c-46f1-b05e-83a8b0d09800
+compute http://127.0.0.1:56121/compute/75ece9ac-7a6c-46f1-b05e-83a8b0d09800?tab=Configuration
+compute http://127.0.0.1:56121/compute/75ece9ac-7a6c-46f1-b05e-83a8b0d09800?tab=Configuration
+compute http://127.0.0.1:56121/compute/75ece9ac-7a6c-46f1-b05e-83a8b0d09800?tab=Overview
+compute http://127.0.0.1:56121/compute/859059b6-6321-4581-89b4-4660aaf40580
+compute http://127.0.0.1:56121/compute/859059b6-6321-4581-89b4-4660aaf40580?tab=Networking
+compute http://127.0.0.1:56121/compute/859059b6-6321-4581-89b4-4660aaf40580?tab=Networking
+compute http://127.0.0.1:56121/compute/859059b6-6321-4581-89b4-4660aaf40580?tab=Networking
+compute http://127.0.0.1:56121/compute/859059b6-6321-4581-89b4-4660aaf40580?tab=Overview
+compute http://127.0.0.1:56121/compute/859059b6-6321-4581-89b4-4660aaf40580?tab=Overview
+compute http://127.0.0.1:56121/compute/859059b6-6321-4581-89b4-4660aaf40580?tab=Networking
+compute http://127.0.0.1:56121/compute/6fbf278e-c85e-4238-af62-4d007f97e8ee
+compute http://127.0.0.1:56121/compute/6fbf278e-c85e-4238-af62-4d007f97e8ee?tab=Effective%20security%20rules
+compute http://127.0.0.1:56121/services/virtual-machines
+compute http://127.0.0.1:56121/compute/create/virtual-machines
+compute http://127.0.0.1:56121/compute/create/virtual-machines
+compute http://127.0.0.1:56121/compute/create/virtual-machines
+compute http://127.0.0.1:56121/compute/96d6698a-8c4d-4f8e-bcf5-4ac863f2e442
+compute http://127.0.0.1:56121/traffic
+compute http://127.0.0.1:56121/traffic
+compute http://127.0.0.1:56121/
+compute http://127.0.0.1:56121/compute/96d6698a-8c4d-4f8e-bcf5-4ac863f2e442
+compute http://127.0.0.1:56121/resource-groups/1069668a-7533-4667-9996-b846ea01da1d
+compute http://127.0.0.1:56121/services/virtual-machines
+compute http://127.0.0.1:56121/compute/859059b6-6321-4581-89b4-4660aaf40580
+compute http://127.0.0.1:56121/compute/859059b6-6321-4581-89b4-4660aaf40580
+compute http://127.0.0.1:56121/compute/859059b6-6321-4581-89b4-4660aaf40580
+compute http://127.0.0.1:56121/compute/859059b6-6321-4581-89b4-4660aaf40580
+compute http://127.0.0.1:56121/compute/859059b6-6321-4581-89b4-4660aaf40580
+compute http://127.0.0.1:56121/compute/96d6698a-8c4d-4f8e-bcf5-4ac863f2e442
+compute http://127.0.0.1:56121/compute/96d6698a-8c4d-4f8e-bcf5-4ac863f2e442?tab=Delete
+compute http://127.0.0.1:56121/services/virtual-machines
+failed http://127.0.0.1:56121/icons/portal.svg
+compute http://127.0.0.1:56121/services/network-interfaces
+compute http://127.0.0.1:56121/resource-groups/1069668a-7533-4667-9996-b846ea01da1d
+compute http://127.0.0.1:56121/resource-groups/1069668a-7533-4667-9996-b846ea01da1d?section=delete
+compute http://127.0.0.1:56121/services/resource-groups
+PASS compute
+lab http://127.0.0.1:56121/
+locator.click: Timeout 4000ms exceeded.
+Call log:
+[2m  - waiting for locator('#portal-menu a[href="/services/resource-groups"]').first()[22m
+[2m    - locator resolved to <a href="/services/resource-groups">…</a>[22m
+[2m  - attempting click action[22m
+[2m    2 × waiting for element to be visible, enabled and stable[22m
+[2m      - element is not visible[22m
+[2m    - retrying click action[22m
+[2m    - waiting 20ms[22m
+[2m    2 × waiting for element to be visible, enabled and stable[22m
+[2m      - element is not visible[22m
+[2m    - retrying click action[22m
+[2m      - waiting 100ms[22m
+[2m    8 × waiting for element to be visible, enabled and stable[22m
+[2m      - element is not visible[22m
+[2m    - retrying click action[22m
+[2m      - waiting 500ms[22m
+
+    at click (/private/tmp/as51221/tests/browser/lab.mjs:10:35)
+    at menu (/private/tmp/as51221/tests/browser/lab.mjs:20:92)
+    at async Array.verifyNetworking (/private/tmp/as51221/tests/browser/lab.mjs:22:1)
+    at async file:///private/tmp/as51221/run.mjs:11:5 {
+  log: [
+    `  - waiting for locator('#portal-menu a[href="/services/resource-groups"]').first()`,
+    '    - locator resolved to <a href="/services/resource-groups">…</a>',
+    '  - attempting click action',
+    '    2 × waiting for element to be visible, enabled and stable',
+    '      - element is not visible',
+    '    - retrying click action',
+    '    - waiting 20ms',
+    '    2 × waiting for element to be visible, enabled and stable',
+    '      - element is not visible',
+    '    - retrying click action',
+    '      - waiting 100ms',
+    '    8 × waiting for element to be visible, enabled and stable',
+    '      - element is not visible',
+    '    - retrying click action',
+    '      - waiting 500ms'
+  ],
+  name: 'TimeoutError'
+}
+Home
+Azure services
+Create a resource
+Microsoft Entra ID
+Load balancer
+Virtual network
+Virtual machines
+Quickstart Center
+Foundry
+Kubernetes services
+App Services
+More services
+Resources
+Recent
+Favorite
+Name	Type	Last Viewed
+
+No resources have been viewed recently
+
+View all resources
+Navigate
+Subscriptions
+Resource groups
+All resources
+Dashboard
+Tools
+Microsoft Learn
+
+Learn Azure with free online 
+service-navigation http://127.0.0.1:56121/
+service-navigation http://127.0.0.1:56121/all-services
+service-navigation http://127.0.0.1:56121/services/virtual-networks
+service-navigation http://127.0.0.1:56121/services/virtual-networks
+service-navigation http://127.0.0.1:56121/services/virtual-networks
+service-navigation http://127.0.0.1:56121/
+service-navigation http://127.0.0.1:56121/services/virtual-networks
+service-navigation http://127.0.0.1:56121/
+service-navigation http://127.0.0.1:56121/create
+service-navigation http://127.0.0.1:56121/services/virtual-networks
+service-navigation http://127.0.0.1:56121/create
+service-navigation http://127.0.0.1:56121/network/create/vnet
+service-navigation http://127.0.0.1:56121/all-services
+service-navigation http://127.0.0.1:56121/services/network-security-groups
+service-navigation http://127.0.0.1:56121/services/network-security-groups
+service-navigation http://127.0.0.1:56121/services/network-security-groups
+service-navigation http://127.0.0.1:56121/
+service-navigation http://127.0.0.1:56121/create
+service-navigation http://127.0.0.1:56121/services/network-security-groups
+service-navigation http://127.0.0.1:56121/create
+service-navigation http://127.0.0.1:56121/network/create/nsg
+service-navigation http://127.0.0.1:56121/all-services
+service-navigation http://127.0.0.1:56121/services/virtual-machines
+service-navigation http://127.0.0.1:56121/services/virtual-machines
+service-navigation http://127.0.0.1:56121/services/virtual-machines
+service-navigation http://127.0.0.1:56121/
+service-navigation http://127.0.0.1:56121/services/virtual-machines
+service-navigation http://127.0.0.1:56121/
+service-navigation http://127.0.0.1:56121/create
+service-navigation http://127.0.0.1:56121/services/virtual-machines
+service-navigation http://127.0.0.1:56121/create
+service-navigation http://127.0.0.1:56121/compute/create/virtual-machines
+service-navigation http://127.0.0.1:56121/all-services
+service-navigation http://127.0.0.1:56121/services/disks
+service-navigation http://127.0.0.1:56121/services/disks
+service-navigation http://127.0.0.1:56121/services/disks
+service-navigation http://127.0.0.1:56121/
+service-navigation http://127.0.0.1:56121/create
+service-navigation http://127.0.0.1:56121/services/disks
+service-navigation http://127.0.0.1:56121/create
+service-navigation http://127.0.0.1:56121/compute/create/disks
+service-navigation http://127.0.0.1:56121/all-services
+service-navigation http://127.0.0.1:56121/services/network-interfaces
+service-navigation http://127.0.0.1:56121/services/network-interfaces
+service-navigation http://127.0.0.1:56121/services/network-interfaces
+service-navigation http://127.0.0.1:56121/
+service-navigation http://127.0.0.1:56121/create
+service-navigation http://127.0.0.1:56121/services/network-interfaces
+service-navigation http://127.0.0.1:56121/create
+service-navigation http://127.0.0.1:56121/compute/create/network-interfaces
+service-navigation http://127.0.0.1:56121/all-services
+service-navigation http://127.0.0.1:56121/services/public-ip-addresses
+service-navigation http://127.0.0.1:56121/services/public-ip-addresses
+service-navigation http://127.0.0.1:56121/services/public-ip-addresses
+service-navigation http://127.0.0.1:56121/
+service-navigation http://127.0.0.1:56121/create
+service-navigation http://127.0.0.1:56121/services/public-ip-addresses
+service-navigation http://127.0.0.1:56121/create
+service-navigation http://127.0.0.1:56121/compute/create/public-ip-addresses
+service-navigation http://127.0.0.1:56121/all-services
+service-navigation http://127.0.0.1:56121/services/availability-sets
+service-navigation http://127.0.0.1:56121/services/availability-sets
+service-navigation http://127.0.0.1:56121/services/availability-sets
+service-navigation http://127.0.0.1:56121/
+service-navigation http://127.0.0.1:56121/create
+service-navigation http://127.0.0.1:56121/services/availability-sets
+service-navigation http://127.0.0.1:56121/create
+service-navigation http://127.0.0.1:56121/compute/create/availability-sets
+PASS service-navigation
+portal-smoke http://127.0.0.1:56121/
+portal-smoke http://127.0.0.1:56121/
+portal-smoke http://127.0.0.1:56121/all-services
+portal-smoke http://127.0.0.1:56121/all-services
+portal-smoke http://127.0.0.1:56121/all-services
+portal-smoke http://127.0.0.1:56121/services/virtual-machines
+PASS portal-smoke

@@ -1,0 +1,17 @@
+/Users/silence/Projects/AzureScope/src/AzureScope.Infrastructure/bin/Debug/net10.0/AzureScope.Infrastructure.deps.json
+/Users/silence/Projects/AzureScope/src/AzureScope.Infrastructure/bin/Debug/net10.0/AzureScope.Infrastructure.runtimeconfig.json
+/Users/silence/Projects/AzureScope/src/AzureScope.Infrastructure/bin/Debug/net10.0/AzureScope.Infrastructure.dll
+/Users/silence/Projects/AzureScope/src/AzureScope.Infrastructure/bin/Debug/net10.0/AzureScope.Infrastructure.pdb
+/Users/silence/Projects/AzureScope/src/AzureScope.Infrastructure/bin/Debug/net10.0/AzureScope.Core.dll
+/Users/silence/Projects/AzureScope/src/AzureScope.Infrastructure/bin/Debug/net10.0/AzureScope.Core.pdb
+/Users/silence/Projects/AzureScope/src/AzureScope.Infrastructure/obj/Debug/net10.0/AzureScope.Infrastructure.csproj.AssemblyReference.cache
+/Users/silence/Projects/AzureScope/src/AzureScope.Infrastructure/obj/Debug/net10.0/AzureScope.Infrastructure.GeneratedMSBuildEditorConfig.editorconfig
+/Users/silence/Projects/AzureScope/src/AzureScope.Infrastructure/obj/Debug/net10.0/AzureScope.Infrastructure.AssemblyInfoInputs.cache
+/Users/silence/Projects/AzureScope/src/AzureScope.Infrastructure/obj/Debug/net10.0/AzureScope.Infrastructure.AssemblyInfo.cs
+/Users/silence/Projects/AzureScope/src/AzureScope.Infrastructure/obj/Debug/net10.0/AzureScope.Infrastructure.csproj.CoreCompileInputs.cache
+/Users/silence/Projects/AzureScope/src/AzureScope.Infrastructure/obj/Debug/net10.0/AzureSco.AA5D1956.Up2Date
+/Users/silence/Projects/AzureScope/src/AzureScope.Infrastructure/obj/Debug/net10.0/AzureScope.Infrastructure.dll
+/Users/silence/Projects/AzureScope/src/AzureScope.Infrastructure/obj/Debug/net10.0/refint/AzureScope.Infrastructure.dll
+/Users/silence/Projects/AzureScope/src/AzureScope.Infrastructure/obj/Debug/net10.0/AzureScope.Infrastructure.pdb
+/Users/silence/Projects/AzureScope/src/AzureScope.Infrastructure/obj/Debug/net10.0/AzureScope.Infrastructure.genruntimeconfig.cache
+/Users/silence/Projects/AzureScope/src/AzureScope.Infrastructure/obj/Debug/net10.0/ref/AzureScope.Infrastructure.dll

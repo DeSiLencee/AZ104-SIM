@@ -1,0 +1,45 @@
+@page
+@inject GroupService Groups
+@model AzureScope.Web.Pages.Entra.IndexModel
+@{
+    var tenant = await DirectoryData.Tenant();
+    var home = Request.Path.Value!.TrimEnd('/').Equals("/entra",StringComparison.OrdinalIgnoreCase);
+    var properties = Request.Query["properties"] == "true" || !ViewData.ModelState.IsValid;
+    ViewData["Title"] = home ? "Microsoft Entra" : tenant.DisplayName;
+    var count = (await DirectoryData.Users()).Count(u=>u.DeletedUtc == null);
+}
+<h1>@ViewData["Title"]</h1>
+@if(home){ <h2><a href="/entra/overview">@tenant.DisplayName</a></h2> }
+else{
+    <div class="tools"><a href="/entra/users/create">＋ Add user</a><a href="/entra/overview">↻ Refresh</a></div>
+    <nav class="tabs"><a href="/entra/overview" aria-current="@(!properties?"page":null)">Overview</a>
+        <a href="/entra/overview?properties=true" aria-current="@(properties?"page":null)">Properties</a></nav>
+}
+@if(properties){
+    <form action="@Request.Path" asp-antiforgery="true" method="post">
+        <h2>Properties</h2>
+        <div asp-validation-summary="All" role="alert"></div>
+        <input type="hidden" name="version" value="@tenant.Version"/>
+        <label>Name *<input name="name" value="@tenant.DisplayName" required maxlength="256"/></label>
+        <button class="primary">Save</button> <a href="/entra/overview">Cancel</a>
+    </form>
+}
+else{
+    <h2>Basic information</h2>
+    <div class="overview">
+    <dl>
+        <dt>Name</dt><dd>@tenant.DisplayName</dd>
+        <dt>Tenant ID</dt><dd>@tenant.Id <button data-copy="@tenant.Id">Copy</button></dd>
+        <dt>Primary domain</dt><dd>@tenant.Domain</dd>
+        <dt>Initial domain</dt><dd>@tenant.Domain</dd>
+        <dt>License</dt><dd>Microsoft Entra ID Free (training)</dd>
+        <dt>Status</dt><dd>Active · simulated</dd>
+        <dt>Created</dt><dd>@tenant.CreatedUtc.ToString("u")</dd>
+    </dl>
+    <dl><dt>Users</dt><dd><a href="/entra/users">@count</a></dd><dt>Groups</dt><dd><a href="/entra/groups">@((await Groups.Read()).Active.Count())</a></dd></dl>
+    </div>
+    <p class="muted">Fictional directory. No domain ownership, cloud access or real license is implied.</p>
+    <h2>Shortcuts</h2>
+    <div class="tools"><a href="/entra/users">All users</a><a href="/entra/users/create">Create new user</a>
+    <a href="/entra/users/invite">Invite external user</a><a href="/entra/audit">Audit logs</a></div>
+}

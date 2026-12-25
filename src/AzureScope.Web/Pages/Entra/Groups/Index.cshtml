@@ -1,0 +1,93 @@
+@page "/entra/groups/{key?}/{section?}"
+@model AzureScope.Web.Pages.Entra.Groups.IndexModel
+@{
+    var g=Model.Group;
+    var view=Model.Data;
+    var tab=Model.Section;
+    bool deleted=tab=="deleted";
+    string title=tab switch{"create"=>"New group","deleted"=>"Deleted groups",""=>"All groups","user"=>"Groups","memberships"=>"Group memberships","dynamic-membership"=>"Dynamic membership rules",_=>char.ToUpperInvariant(tab[0])+tab[1..]};
+    ViewData["Title"]=title;
+    var root="/entra/groups/"+g?.Id;
+    var heading=g!=null?g.Name+(tab=="overview"?"":" | "+title):Model.Person!=null?Model.Person.DisplayName+" | Groups":tab=="create"?title:"Groups | "+title;
+}
+<h1 class="@(Model.Person==null?"group-heading":"people")">@heading</h1>
+<div asp-validation-summary="All" role="alert"></div>
+@if(tab=="create"){
+<form method="post" action="@Request.Path" asp-antiforgery="true" class="group-form">
+<input type="hidden" asp-for="Revision"/>
+<label>Group type *<select asp-for="Input.Type"><option>Security</option><option>Microsoft 365</option></select></label>
+<label>Group name *<input asp-for="Input.Name" maxlength="256"/></label>
+<label id="group-mail">Group email address *<input asp-for="Input.Nickname" maxlength="64"/>@@@view.Tenant.Domain</label>
+<label>Group description<textarea asp-for="Input.Description" maxlength="1024"></textarea></label>
+<label>Microsoft Entra roles can be assigned to the group <input type="checkbox" disabled/> Unavailable in this simulator</label>
+<label>Membership type<select asp-for="Input.Membership"><option>Assigned</option><option>Dynamic User</option><option disabled>Dynamic Device (unavailable)</option></select></label>
+@foreach(var field in new[]{"Owners","Members"}){
+<div id="initial-@field"><strong>@field</strong>
+<details class="picker"><summary>No @field.ToLowerInvariant() selected</summary>
+<partial name="_Picker" model="@(new Picker(view,"Input."+field,field,field=="Members",field=="Members"?Model.Input.Members:Model.Input.Owners))"/>
+</details></div>
+}
+<div id="initial-rule"><details open><summary>Add dynamic query</summary><partial name="_Rule" model="Model"/></details></div>
+<footer><button class="primary" name="operation" data-confirmed="true" value="Create">Create</button><a href="/entra/groups">Cancel</a></footer>
+</form>
+}else{
+<div class="split">
+<nav class="subnav">
+@if(g!=null){
+<a href="@root">Overview</a><h3>Manage</h3>
+<a href="@root/properties">Properties</a><a href="@root/members">Members</a><a href="@root/owners">Owners</a>
+<a href="@root/memberships">Group memberships</a>
+@if(g.Dynamic){<a href="@root/dynamic-membership">Dynamic membership rules</a>}
+<h3>Activity</h3><a href="/entra/audit/@g.Id">Audit logs</a>
+}else if(Model.Person!=null){
+<a href="/entra/users/@Model.Person.Id">Overview</a><a href="@Request.Path">Groups</a>
+}else{
+<a href="/entra/groups">All groups</a><a href="/entra/groups/deleted">Deleted groups</a>
+<h3>Activity</h3><a href="/entra/audit">Audit logs</a>
+}
+</nav>
+<div>
+@if(tab is "" or "deleted"){<partial name="_List" model="Model"/>}
+else if(tab is "user" or "memberships"){<partial name="_Parents" model="Model"/>}
+else if(tab is "owners" or "members"){<partial name="_Links" model="Model"/>}
+else if(g!=null){
+<form method="post" action="@Request.Path" asp-antiforgery="true" class="group-form">
+<input type="hidden" asp-for="Revision"/>
+@if(tab=="overview"){
+<div class="tools"><a href="@root/properties">Edit properties</a><input type="hidden" name="selected" value="@g.Id" data-label="@g.Name · @g.Id"/><button name="operation" value="Delete group">Delete</button>
+<a href="@root">↻ Refresh</a></div>
+<nav class="tabs"><a href="@root" aria-current="page">Overview</a><a href="@root/properties">Properties</a></nav>
+<h2>Basic information</h2>
+var members=view.Members(g);
+<div class="overview"><dl>
+<dt>Group name</dt><dd>@g.Name</dd><dt>Membership type</dt><dd>@g.Membership</dd><dt>Source</dt><dd>Cloud</dd>
+<dt>Type</dt><dd>@g.Type</dd><dt>Object ID</dt><dd>@g.Id <button type="button" data-copy="@g.Id">Copy</button></dd>
+<dt>Created on</dt><dd>@g.CreatedUtc.ToString("u")</dd><dt>Description</dt><dd>@g.Description</dd>
+@if(g.MailEnabled){<dt>Email address</dt><dd>@(g.Nickname+"@"+view.Tenant.Domain)</dd>}
+</dl><dl><dt>Total direct members</dt><dd><a href="@root/members">@members.Count</a></dd>
+<dt>User(s)</dt><dd>@members.Count(view.Users.ContainsKey)</dd><dt>Group(s)</dt><dd>@members.Count(view.Groups.ContainsKey)</dd>
+<dt>Owners</dt><dd><a href="@root/owners">@view.Owners(g).Count()</a></dd>
+@if(g.Dynamic){
+<dt>Dynamic membership rules</dt><dd><a href="@root/dynamic-membership">@g.Rule</a></dd>
+<dt>Membership processing status</dt><dd>@g.Processing <button name="operation" data-confirmed="true" value="@(g.Paused?"Resume":"Pause")">@(g.Paused?"Resume processing":"Pause processing")</button></dd>
+}
+</dl></div>
+}else{
+@if(tab=="properties"){
+<label>Group name<input asp-for="Input.Name"/></label><label>Group description<textarea asp-for="Input.Description"></textarea></label>
+<label>Group type<input readonly value="@g.Type"/></label>
+<label>Membership type<select asp-for="Input.Membership" data-current="@g.Membership">
+<option>Assigned</option><option>Dynamic User</option><option disabled>Dynamic Device (unavailable)</option>
+</select></label>
+<input type="hidden" name="Input.ConfirmConversion" value="false"/>
+@if(!g.Dynamic){<div id="conversion-rule" hidden><partial name="_Rule" model="Model"/></div>}
+<p id="conversion-impact" hidden>@(g.Dynamic
+    ? "Rule processing stops. Current visible user members become assigned, using the frozen list if paused. The saved rule is removed."
+    : "All manual memberships, including nested groups and retained deleted links, will be replaced by users matching the new rule. Nonmatching members will lose membership.") Owners and the group ID stay unchanged.</p>
+}else{<partial name="_Rule" model="Model"/>}
+<footer><button class="primary" name="operation" data-confirmed="true" value="@(tab=="properties"?"Properties":"Rule")">Save</button><a href="@root">Discard</a></footer>
+}
+</form>
+}
+</div></div>
+}

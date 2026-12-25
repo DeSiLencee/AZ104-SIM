@@ -1,0 +1,126 @@
+@page
+@model AzureScope.Web.Pages.Entra.Users.CreateModel
+@{
+    var edit = Model.Editing;
+    var guest = Model.Invite;
+    var step = Model.Step;
+    var tenant = await DirectoryData.Tenant();
+    var managers = (await DirectoryData.Users()).Where(u=>u.Id != Model.Id && u.DeletedUtc == null && (u.Enabled || u.Id == Model.Input.ManagerId)).OrderBy(u=>u.DisplayName);
+    ViewData["Title"] = edit ? "Edit properties" : guest ? "Invite external user" : "Create new user";
+}
+<div class="title"><div><h1>@ViewData["Title"]</h1>
+<p>@(edit ? Model.Input.DisplayName : guest ? "Invite an external user to collaborate with your organization" : "Create a new internal user in your organization")</p></div>
+<a href="@Model.Cancel" aria-label="Close">×</a></div>
+<form action="@Request.Path" asp-antiforgery="true" method="post" class="wizard @(guest && !edit?"invite":"")" autocomplete="off">
+<input type="hidden" asp-for="Version"/>
+@if (!edit){
+<nav class="tabs">@for(int i=0;i<Model.Steps.Length;i++){
+    <button name="action" value="@i" aria-current="@(step==i?"step":null)">@Model.Steps[i]</button>
+}</nav>
+}else{
+<nav class="tabs" id="edit-tabs">@foreach(var tab in new[]{"All","Identity","Job information","Contact information","Settings"}){
+<button type="button" data-tab="@tab" aria-current="@(tab=="All"?"step":null)">@tab</button>
+}</nav>
+}
+<div asp-validation-summary="All" role="alert"></div>
+<section hidden="@(!edit && step!=0)" data-section="Identity">
+@if(!edit){<p>Use fictional training details only. No account or email is created outside AzureScope.</p>}
+<h2>Identity</h2>
+@if(edit){
+    <label>Display name *<input asp-for="Input.DisplayName" maxlength="256"/></label>
+    <label>First name<input asp-for="Input.Profile.GivenName"/></label>
+    <label>Last name<input asp-for="Input.Profile.Surname"/></label>
+}
+@if(!guest){
+    <div class="field"><label for="Input_LocalName">User principal name *</label><div>
+    <div class="upn"><input asp-for="Input.LocalName" maxlength="64"/><span>@@</span>
+    <select asp-for="Input.Domain" aria-label="Domain"><option value="@tenant.Domain">@tenant.Domain</option></select></div>
+    <span asp-validation-for="Input.LocalName"></span></div></div>
+    <div class="field"><label for="Input_Nickname">Mail nickname *</label><div>
+        <input asp-for="Input.Nickname" maxlength="64"/>
+        <label class="check"><input asp-for="Input.Derive"/> Derive from user principal name</label>
+        <span asp-validation-for="Input.Nickname"></span>
+    </div></div>
+}else{
+    <label>Email *<input asp-for="Input.ExternalEmail" readonly="@edit" placeholder="consultant@example.com"/></label>
+    <span asp-validation-for="Input.ExternalEmail"></span>
+    @if(edit){<p>Guest sign-in identity is managed externally. The invited address cannot be changed here.</p>}
+}
+@if(!edit){
+    <label>@(guest?"Display name":"Display name *")<input asp-for="Input.DisplayName" maxlength="256"/></label>
+    <span asp-validation-for="Input.DisplayName"></span>
+    @if(!guest){
+        <div class="field"><span>Password *</span><div>
+            <label class="check"><input type="checkbox" checked disabled/> Auto-generate password</label>
+            <p class="muted">Simulation only. Manual entry is unavailable. No password is generated or accepted. Real password policies are not evaluated.</p>
+            <label class="check"><input asp-for="Input.RequireChange"/> Require password change at next sign-in</label>
+        </div></div>
+        <label>Account enabled<input asp-for="Input.Enabled"/></label>
+    }else{
+        <h2>Invitation message</h2>
+        <label>Send invite message<input asp-for="SendMessage"/></label>
+        <label id="invite-message">Message<textarea asp-for="Message" maxlength="1000"></textarea></label>
+        <p class="muted">Preview only. No email will be sent and the message is not saved.</p>
+    }
+}
+</section>
+<div hidden="@(!edit && step!=1)">
+@if(!edit){
+    <h2>Identity</h2>
+    <label>First name<input asp-for="Input.Profile.GivenName"/></label>
+    <label>Last name<input asp-for="Input.Profile.Surname"/></label>
+}
+<section data-section="Job information">
+<h2>Job information</h2>
+<label>Job title<input asp-for="Input.Profile.JobTitle"/></label>
+<label>Company name<input asp-for="Input.Profile.CompanyName"/></label>
+<label>Department<input asp-for="Input.Profile.Department"/></label>
+<label>Employee ID<input asp-for="Input.Profile.EmployeeId"/></label>
+<label>Employee type<input asp-for="Input.Profile.EmployeeType"/></label>
+<label>Office location<input asp-for="Input.Profile.OfficeLocation"/></label>
+<div class="field"><label for="Input_ManagerId">Manager</label><div>
+<input type="search" aria-label="Search managers" placeholder="Search managers" id="manager-search"/>
+<select asp-for="Input.ManagerId"><option value="">No manager</option>
+@foreach(var u in managers){<option value="@u.Id">@u.DisplayName · @u.Upn</option>}
+</select><span asp-validation-for="Input.ManagerId"></span></div></div>
+</section>
+<section data-section="Contact information">
+<h2>Contact information</h2>
+<label>Street address<input asp-for="Input.Profile.StreetAddress"/></label>
+<label>City<input asp-for="Input.Profile.City"/></label>
+<label>State or province<input asp-for="Input.Profile.State"/></label>
+<label>Postal code<input asp-for="Input.Profile.PostalCode"/></label>
+<label>Country or region<input asp-for="Input.Profile.Country" list="countries"/></label>
+<datalist id="countries">@foreach(var region in DirectoryService.Locations.Values){<option value="@region"></option>}</datalist>
+<label>Business phone<input asp-for="Input.Profile.BusinessPhone" type="tel"/></label>
+<label>Mobile phone<input asp-for="Input.Profile.MobilePhone" type="tel"/></label>
+@if(!guest){<label>Email<input asp-for="Input.Profile.Email"/></label><span asp-validation-for="Input.Profile.Email"></span>}
+</section>
+<section data-section="Settings">
+<h2>Settings</h2>
+<label>Usage location<select asp-for="Input.Profile.UsageLocation"><option value="">Select a location</option>
+@foreach(var location in DirectoryService.Locations){<option value="@location.Key">@location.Value</option>}
+</select></label>
+<label>Preferred language<input asp-for="Input.Profile.PreferredLanguage" placeholder="en-US"/></label>
+</section>
+</div>
+@if(!edit && step==2){
+    <h2>Assignments</h2>
+    <p>Optional assignments are not available in this simulator.</p>
+    @foreach(var item in new[]{"Groups","Directory roles","Administrative units"}){<h3>@item</h3><p>None assigned</p>}
+}
+@if(Model.Preview != null){
+    <h2>Review</h2>
+    <partial name="_Properties" model="Model.Preview"/>
+    @if(guest && Model.SendMessage){<h3>Invitation message · preview only</h3><p>@Model.Message</p>}
+}
+<footer>
+@if(edit){<button class="primary" name="action" value="commit">Save</button>}
+else{
+    <button class="primary" name="action" value="@(step==3?"commit":"3")">@(step==3?(guest?"Invite":"Create"):Model.Steps[3])</button>
+    <button name="action" value="@(step-1)" disabled="@(step==0)">‹ Previous</button>
+    @if(step<3){<button name="action" value="@(step+1)">Next: @Model.Steps[step+1] ›</button>}
+}
+<a href="@Model.Cancel">Cancel</a>
+</footer>
+</form>

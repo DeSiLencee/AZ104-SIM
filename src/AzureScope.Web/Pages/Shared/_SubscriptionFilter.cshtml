@@ -1,0 +1,12 @@
+@model AzureScope.Web.Portal.SubscriptionFilter
+<form method="get" class="filters">
+    <input type="hidden" name="context" value="true" />
+    <fieldset class="subscription-filter">
+        <legend>Subscription filter — none selected shows all</legend>
+        @foreach (var subscription in Model.Subscriptions)
+        {
+            <label><input type="checkbox" name="subscription" value="@subscription.Id" checked="@Model.Selected.Contains(subscription.Id)" /> @subscription.Name</label>
+        }
+        <button type="submit">Apply filter</button>
+    </fieldset>
+</form>

@@ -1,0 +1,45 @@
+@page "/entra/users/{id:guid}"
+@{
+    var id = Guid.Parse(ViewContext.RouteData.Values["id"]!.ToString()!);
+    var u = (await DirectoryData.Users()).SingleOrDefault(x=>x.Id==id && x.DeletedUtc==null);
+    if(u==null){ Response.StatusCode=404; <p>User unavailable. <a href="/entra/users">All users</a></p> return; }
+    ViewData["Title"] = u.DisplayName;
+    bool props = Request.Query["properties"]=="true";
+}
+<h1 class="people">@u.DisplayName</h1>User
+<div class="split">
+<nav class="subnav"><a href="@Request.Path">Overview</a><a href="/entra/audit/@id">Audit logs</a><span>Sign-in logs</span><h3>Manage</h3>
+@foreach(var name in new[]{"Custom security attributes","Assigned roles","Administrative units","Groups","Applications","Licenses","Devices","Azure role assignments","Authentication methods"}){if(name=="Groups"){<a href="/entra/users/@id/groups">Groups</a>}else{<span>@name</span>}}
+</nav>
+<div>
+<form class="tools" method="post" action="/entra/users" asp-antiforgery="true">
+<input type="hidden" name="selected" value="@id:@u.Version" data-label="@u.DisplayName · @u.Upn"/>
+<input type="hidden" name="detail" value="true"/>
+<a href="/entra/users/@id/edit">Edit properties</a>
+<button name="operation" value="Delete user">Delete</button>
+<a href="@Request.Path">↻ Refresh</a>
+<button name="operation" value="Reset password" disabled="@u.Guest">Reset password</button>
+@{var op=u.Enabled?"Disable account":"Enable account";}
+<button name="operation" value="@op">@op</button>
+@if(u.Guest && u.AcceptedUtc==null){<button name="operation" value="Simulate redemption">Training only · Simulate redemption</button>}
+</form>
+<nav class="tabs"><a href="@Request.Path" aria-current="@(!props?"page":null)">Overview</a><button disabled>Monitoring</button><a href="?properties=true" aria-current="@(props?"page":null)">Properties</a></nav>
+@if(props){<partial name="_Properties" model="u"/>}
+else{
+<h2>Basic info</h2>
+<dl><dt>Display name</dt><dd>@u.DisplayName</dd><dt>User principal name</dt><dd>@u.Upn <button data-copy="@u.Upn">Copy</button></dd>
+<dt>Object ID</dt><dd>@id <button data-copy="@id">Copy</button></dd>
+<dt>Created date time</dt><dd>@u.CreatedUtc.ToString("u")</dd><dt>User type</dt><dd>@u.UserType</dd>
+<dt>Account status</dt><dd>@u.Status</dd>
+<dt>Creation type</dt><dd>@(u.Guest?"Invitation":"Internal user")</dd>
+<dt>Job title</dt><dd>@u.Profile.JobTitle</dd>
+<dt>Department</dt><dd>@u.Profile.Department</dd>
+<dt>Office location</dt><dd>@u.Profile.OfficeLocation</dd>
+<dt>Mobile phone</dt><dd>@u.Profile.MobilePhone</dd>
+<dt>Email</dt><dd>@u.Profile.Email</dd>
+<dt>Usage location</dt><dd>@(u.Profile.UsageLocation==null?"":DirectoryService.Locations.GetValueOrDefault(u.Profile.UsageLocation))</dd>
+@if(u.Guest){<dt>External user state</dt><dd>@u.ExternalState</dd>}
+</dl>
+<p>Account status and sign-in changes are simulated only.</p>
+}
+</div></div>

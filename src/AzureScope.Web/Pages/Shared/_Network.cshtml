@@ -1,0 +1,109 @@
+@model NetworkModel
+@inject AzureScope.Web.Portal.PortalInventory Inventory
+@{
+    var adapters=(await Inventory.Compute()).OfType<Nic>().ToList();
+    var n=Model.Item;
+    var section=Model.Section;
+    var input=Model.Input;
+    var editor=Model.Editor;
+    var direction=section.Split(' ')[0];
+    string Edit(string op,Guid? id=null)=>Model.TabUrl(section,op,id);
+    var compatible=Model.All.Where(x=>x.Location==n.Location && x.Group.SubscriptionId==n.Group.SubscriptionId);
+}
+<form method="post" class="net-details" action="@Model.TabUrl(section,editor)" asp-antiforgery="true">
+    <input type="hidden" name="Input.Version" value="@input.Version" />
+    @if(editor!="Associate"){<input type="hidden" name="Input.Child" value="@input.Child" />}
+    @if(Model.Error!=null && editor==null){<p role="alert" class="validation-error availability">@Model.Error</p>}
+    @switch(section){
+        case "Overview":case "Properties":
+            <dl class="essentials">
+                <dt>Resource group</dt><dd><a href="/resource-groups/@n.GroupId">@n.Group.Name</a></dd>
+                <dt>Location</dt><dd>@RegionCatalog.Display(n.Location)</dd>
+                <dt>Subscription</dt><dd>@Model.Subscription</dd>
+                <dt>Subscription ID</dt><dd>@n.Group.SubscriptionId</dd>
+                @if(n.IsVnet){<dt>Address space</dt><dd>@string.Join(", ",n.Spaces.Select(s=>s.Prefix))</dd>}
+                <dt>Subnets</dt><dd><a href="@Model.TabUrl("Subnets")">@(n.IsVnet?n.Subnets.Count:Model.All.Sum(x=>x.Subnets.Count(s=>s.NsgId==n.Id)))</a></dd>
+                <dt>Resource ID</dt><dd>@n.ArmId</dd>
+                <dt>Tags</dt><dd><a href="@Model.TabUrl("Tags")">Edit</a> @string.Join(", ",n.Tags.Select(t=>t.Name+"="+t.Value))</dd>
+            </dl>
+            <p><a href="/traffic">AzureScope simulator · Evaluate traffic</a></p>
+            break;
+        case "Activity log":
+            @foreach(var e in Model.Events){<details class="event"><summary>@e.TimestampUtc.ToString("u") · @e.Operation · @e.Status</summary>@e.ResourceId · @e.Detail</details>}
+            break;
+        case "Tags":
+            <partial name="_TagFields" model="(Model.Tags,true)" />
+            <button class="primary" name="action" value="Tags" disabled="@(!await Inventory.Can(n.Id, "Microsoft.Network/" + n.Provider + "/write"))">Apply</button>
+            break;
+        case "Address space":
+            <label>IPv4 address space (comma-separated CIDRs) <input name="Input.Prefix" value="@input.Prefix" size="42"/></label>
+            <button class="primary" name="action" value="Spaces" disabled="@(!await Inventory.Can(n.Id, "Microsoft.Network/virtualNetworks/write"))">Save</button>
+            @if(n.Links.Count>0){<p>Peering sync is unavailable. Remove peering links before changing address space.</p>}
+            break;
+        case "Network interfaces":
+            @foreach(var adapter in adapters.Where(a=>a.NsgId==n.Id)){
+                <p><a href="@adapter.Route">@adapter.Name</a> · @adapter.PrivateIp</p>
+            }
+            @if(!adapters.Any(a=>a.NsgId==n.Id)){<p>No associated network interfaces.</p>}
+            break;
+        case "Subnets" when n.IsVnet:
+            <div class="command-bar"><a href="@Edit("Subnet")">+ Subnet</a></div>
+            <div class="table-wrap"><table><thead><tr><th>Name</th><th>Address range</th><th>Total</th><th>Available IPs</th><th>Network security group</th><th>Service endpoints</th><th></th></tr></thead><tbody>
+            @foreach(var s in n.Subnets){
+                var range=new Cidr(s.Prefix);
+                <tr><td><a href="@Edit("Subnet",s.Id)">@s.Name</a></td><td>@s.Prefix</td><td>@range.Count</td><td>@(range.Usable-(ulong)adapters.Count(a=>a.SubnetId==s.Id))</td>
+                <td>@(Model.All.FirstOrDefault(x=>x.Id==s.NsgId)?.Name??"None")</td><td>@(s.StorageEndpoint ?? "None")</td><td><a href="@Edit("DeleteSubnet",s.Id)">Delete</a></td></tr>
+            }
+            </tbody></table></div>
+            break;
+        case "Subnets":
+            <div class="command-bar"><a href="@Edit("Associate")">+ Associate</a></div>
+            <table><thead><tr><th>Subnet</th><th>Virtual network</th><th>Address range</th><th></th></tr></thead><tbody>
+            @foreach(var v in compatible.Where(x=>x.IsVnet)){
+                @foreach(var s in v.Subnets.Where(x=>x.NsgId==n.Id)){
+                    <tr><td>@s.Name</td><td><a href="@v.Route">@v.Name</a></td><td>@s.Prefix</td><td><a href="@Edit("Dissociate",s.Id)">Dissociate</a></td></tr>
+                }
+            }
+            </tbody></table>
+            break;
+        case "Peerings":
+            <div class="command-bar"><a href="@Edit("Peer")">+ Add</a></div>
+            <table><thead><tr><th>Name</th><th>Peering state</th><th>Remote virtual network</th><th>Access</th><th></th></tr></thead><tbody>
+            @foreach(var l in n.Links){
+                <tr><td><a href="@Edit("Peer",l.Id)">@l.Name</a></td><td>@l.State</td><td>@(Model.All.FirstOrDefault(x=>x.Id==l.RemoteId)?.Name ?? l.RemoteId.ToString())</td>
+                <td>@(l.Access?"Enabled":"Disabled")</td><td><a href="@Edit("DeletePeer",l.Id)">Delete</a></td></tr>
+            }
+            </tbody></table>
+            break;
+        case "Inbound security rules":case "Outbound security rules":
+            <div class="command-bar">
+                <a href="@Edit("Rule")">+ Add</a>
+                <button type="button" id="toggle-default" aria-pressed="false">Hide default rules</button>
+            </div>
+            var rules = n.Rules.Where(x => x.Direction == direction).OrderBy(x => x.Priority).ToList();
+            <div class="filters">
+                <input type="search" id="rule-filter" aria-label="Filter rules" placeholder="Filter by name"/>
+                <label>Port <select data-rule-field="port"><option>All</option>
+                @foreach(var value in rules.Select(r=>r.DestinationPorts).Distinct()){<option>@value</option>}</select></label>
+                <label>Protocol <select id="rule-protocol"><option>All</option>
+                @foreach(var protocol in rules.Select(r=>r.Protocol).Distinct()){<option>@protocol</option>}
+                </select></label>
+                <label>Source <select data-rule-field="source"><option>All</option>
+                @foreach(var value in rules.Select(r=>r.Source).Distinct()){<option>@value</option>}</select></label>
+                <label>Destination <select data-rule-field="destination"><option>All</option>
+                @foreach(var value in rules.Select(r=>r.Destination).Distinct()){<option>@value</option>}</select></label>
+                <label>Action <select id="rule-action"><option>All</option><option>Allow</option><option>Deny</option></select></label>
+            </div>
+            <div class="table-wrap"><table><thead><tr><th>Priority</th><th>Name</th><th>Port</th><th>Protocol</th><th>Source</th><th>Destination</th><th>Action</th><th></th></tr></thead><tbody>
+            @foreach(var r in rules){
+                <tr data-rule="@r.Name" data-port="@r.DestinationPorts" data-source="@r.Source" data-destination="@r.Destination" data-default="@r.Default.ToString()" data-protocol="@r.Protocol" data-action="@r.Action"><td>@r.Priority</td><td>@if(r.Default){@r.Name}else{<a href="@Edit("Rule",r.Id)">@r.Name</a>}</td>
+                <td>@r.DestinationPorts</td><td>@r.Protocol</td><td>@r.Source</td><td>@r.Destination</td><td class="rule-@r.Action">@r.Action</td>
+                <td>@if(!r.Default){<a href="@Edit("DeleteRule",r.Id)">Delete</a>}</td></tr>
+            }
+            </tbody></table></div>
+            break;
+    }
+    @if(editor!=null){
+        <partial name="_NetworkEditor" model="Model"/>
+    }
+</form>

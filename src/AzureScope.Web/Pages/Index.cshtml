@@ -1,0 +1,103 @@
+@page
+@using AzureScope.Web.Portal
+@inject AzureScope.Web.Portal.PortalInventory Inventory
+@inject AzureScope.Core.Management.IManagementStore Store
+@{
+    ViewData["Title"] = "Home";
+    var views = (await Store.Recent()).ToDictionary(r=>r.GroupId,r=>(DateTime?)r.ViewedUtc);
+    var groups = (await Inventory.Groups()).Select(g=>new {g.Id,g.Name,Type="Resource group",Route="/resource-groups/"+g.Id,ViewedUtc=views.GetValueOrDefault(g.Id)})
+        .Concat((await Inventory.Networks()).Select(n=>new {n.Id,n.Name,n.Type,n.Route,n.ViewedUtc})).Concat((await Inventory.Compute()).Select(r=>new {r.Id,r.Name,r.Type,r.Route,r.ViewedUtc})).ToList();
+    var recent = groups.Where(x=>x.ViewedUtc!=null).OrderByDescending(x=>x.ViewedUtc).Take(10).ToList();
+    var services = new (string Id, string? Label)[]
+    {
+        ("entra", null), ("load-balancers", "Load balancer"), ("virtual-networks", "Virtual network"),
+        ("virtual-machines", null), ("quickstart", null), ("storage-accounts", null), ("kubernetes", null), ("app-services", null)
+    };
+    var tools = new (string Name, string Route, string Icon, string Description)[]
+    {
+        ("Microsoft Learn", "https://learn.microsoft.com/en-us/training/azure/", "book", "Learn Azure with free online training from Microsoft"),
+        ("Azure Monitor", "/services/monitor", "svc-monitor", "Monitor your apps and infrastructure"),
+        ("Microsoft Defender for Cloud", "/services/defender", "svc-defender", "Secure your apps and infrastructure"),
+        ("Cost Management", "/services/cost-management", "svc-cost-management", "Analyze and optimize your cloud spend for free")
+    };
+}
+<div class="portal-home">
+    <h1 class="visually-hidden">Home</h1>
+    <section aria-labelledby="services-heading">
+        <h2 id="services-heading">Azure services</h2>
+        <div class="shortcuts home-services">
+            <a href="/create"><svg aria-hidden="true"><use href="/icons/portal.svg#plus"/></svg>Create a resource</a>
+            @foreach (var (id, label) in services)
+            {
+                var service = ServiceCatalog.Find(id)!;
+                <a href="@service.Route"><svg aria-hidden="true"><use href="/icons/portal.svg#@service.Symbol"/></svg>@(label ?? service.Name)</a>
+            }
+            <a href="/all-services"><svg aria-hidden="true"><use href="/icons/portal.svg#grid"/></svg>More services</a>
+        </div>
+    </section>
+    <section aria-labelledby="resources-heading" id="home-resources">
+        <h2 id="resources-heading">Resources</h2>
+        <div class="home-tabs" role="tablist" aria-label="Resource views">
+            <button id="recent-tab" type="button" role="tab" aria-selected="true" aria-controls="recent-resources">Recent</button>
+            <button id="favorite-tab" type="button" role="tab" aria-selected="false" aria-controls="favorite-resources" tabindex="-1">Favorite</button>
+        </div>
+        <div id="recent-resources" role="tabpanel" aria-labelledby="recent-tab" tabindex="0">
+            <div class="table-wrap">
+                <table class="home-resource-table"><thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Last Viewed</th></tr></thead>
+                    <tbody>
+                        @foreach (var item in recent)
+                        {
+                            <tr><td><a href="@item.Route">@item.Name</a>
+                                <button type="button" class="resource-star" data-resource-favorite="@item.Id" aria-label="Favorite resource @item.Name" aria-pressed="false"><svg aria-hidden="true"><use href="/icons/portal.svg#star"/></svg></button>
+                            </td><td>@item.Type</td><td>@item.ViewedUtc?.ToString("u")</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (recent.Count == 0)
+            {
+                <div class="home-empty" aria-label="No recent resources.">
+                    <svg aria-hidden="true"><use href="/icons/portal.svg#group"/></svg>
+                    <p>No resources have been viewed recently</p>
+                    <a class="primary home-action" href="/services/all-resources">View all resources</a>
+                </div>
+            }
+        </div>
+        <div id="favorite-resources" role="tabpanel" aria-labelledby="favorite-tab" tabindex="0" hidden>
+            <div class="table-wrap">
+                <table class="home-resource-table"><thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Last Viewed</th></tr></thead>
+                    <tbody>
+                        @foreach (var group in groups)
+                        {
+                            <tr data-favorite-resource-row="@group.Id" hidden><td><a href="@group.Route">@group.Name</a>
+                                <button type="button" class="resource-star" data-resource-favorite="@group.Id" aria-label="Favorite resource @group.Name" aria-pressed="false"><svg aria-hidden="true"><use href="/icons/portal.svg#star"/></svg></button>
+                            </td><td>@group.Type</td><td>@(group.ViewedUtc?.ToString("u") ?? "—")</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <p id="no-favorite-resources" class="home-empty">No favorite resources. Use the star beside a resource to add it.</p>
+        </div>
+    </section>
+    <section aria-labelledby="navigate-heading">
+        <h2 id="navigate-heading">Navigate</h2>
+        <div class="home-links">
+            @foreach (var (id, label, icon) in new[] {
+                ("subscriptions", "Subscriptions", "svc-subscriptions"), ("resource-groups", "Resource groups", "svc-resource-groups"),
+                ("all-resources", "All resources", "svc-all-resources"), ("dashboard", "Dashboard", "dashboard") })
+            {
+                <a href="@(ServiceCatalog.Find(id)?.Route ?? "/dashboard")"><svg aria-hidden="true"><use href="/icons/portal.svg#@icon"/></svg>@label</a>
+            }
+        </div>
+    </section>
+    <section aria-labelledby="tools-heading">
+        <h2 id="tools-heading">Tools</h2>
+        <div class="home-links home-tools">
+            @foreach (var tool in tools)
+            {
+                <div><a href="@tool.Route" rel="@(tool.Route.StartsWith("https:") ? "noreferrer" : null)"><svg aria-hidden="true"><use href="/icons/portal.svg#@tool.Icon"/></svg>@tool.Name</a>
+                    <p>@tool.Description</p></div>
+            }
+        </div>
+    </section>
+</div>

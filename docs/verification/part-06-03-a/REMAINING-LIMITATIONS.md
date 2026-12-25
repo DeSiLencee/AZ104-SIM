@@ -1,0 +1,7 @@
+# Remaining limitations
+
+- **Direct assignments only.** Full inherited assignment calculation, effective permission evaluation, functional Check access calculations, custom role creation, Azure ABAC evaluation, PIM, user switching, authorization enforcement and real Azure connectivity remain unimplemented.
+- No sign-in, service principals, managed identities, Microsoft 365 group targeting, management groups, deny entries, classic administrator management or child-resource IAM. The 14 roles are a dated subset. Storage and backup definitions do not introduce new services.
+- Conditional and time-limited records are unsupported. Account status is informational. The directory resolver supplies object identity and eligibility only. Deletion leaves unresolved principals. Restore windows and target cleanup follow the local model. Azure propagation delays and remote partial failures are unverified.
+- Flat direct list, local pagination, fixed scope, CSV format, simplified permission search, local iconography and notification styling differ from native Azure. Automated width checks supplement manual inspection of the smallest desktop size. Long lists, all themes and all possible pane sizes have no exhaustive visual coverage. Subscription, group, VM and VNet were exercised through IAM. Other supported resources share the same blades and lack separate IAM captures.
+- Only successful explicit mutations generate local Activity log entries. No remote audit telemetry. No owner visual approval has been recorded.

@@ -1,0 +1,29 @@
+@inject AzureScope.Simulation.Identity.DirectoryService Store
+@inject PortalInventory Inventory
+@{
+    if (!Inventory.Operator) { <p>Directory administration requires Training Operator.</p><a href="/training-identity">Open training account</a> return; }
+    var tenant = await Store.Tenant();
+    var count = (await Store.Users()).Count(u => u.DeletedUtc == null);
+}
+<div class="split blade">
+    <nav class="side-list" aria-label="Microsoft Entra ID">
+        <a href="/services/entra" aria-current="page">Overview</a>
+        <a href="/entra/users">Users</a>
+        <a href="/entra/audit">Audit logs</a>
+    </nav>
+    <section>
+        <div class="command-bar"><a href="/entra/overview">Open Microsoft Entra admin center ↗</a></div>
+        <h2>@tenant.DisplayName</h2>
+        <div class="home-tabs"><strong>Overview</strong> <a href="/entra/overview?properties=true">Properties</a></div>
+        <h3>Basic information</h3>
+        <dl class="essentials">
+            <dt>Name</dt><dd>@tenant.DisplayName</dd>
+            <dt>Tenant ID</dt><dd>@tenant.Id <button type="button" data-copy="@tenant.Id">Copy</button></dd>
+            <dt>Primary domain</dt><dd>@tenant.Domain</dd>
+            <dt>License</dt><dd>Microsoft Entra ID Free (training)</dd>
+            <dt>Users</dt><dd><a href="/entra/users">@count</a></dd>
+        </dl>
+        <p class="muted">Local training directory. Domain ownership is not verified.</p>
+    </section>
+</div>
+<script src="/js/entra-copy.js" defer></script>

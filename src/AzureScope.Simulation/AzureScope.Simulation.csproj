@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../AzureScope.Core/AzureScope.Core.csproj" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="Iam/roles.json" LogicalName="AzureRoles" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="Iam/operations.json" LogicalName="AzureOperations" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="Iam/verified-expressions.txt" LogicalName="VerifiedExpressions" /></ItemGroup>
+</Project>

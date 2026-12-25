@@ -1,0 +1,22 @@
+@model ComputeInput
+@{ ViewData.TemplateInfo.HtmlFieldPrefix = "Input"; }
+<h2>Security</h2>
+<label><input asp-for="Account.Secure"/> Require secure transfer for REST API operations</label>
+<label id="anonymous" hidden="@(StoragePolicy.Find(Model.Account)?.BlobPolicy != true)"><input asp-for="Account.Anonymous"/> Allow enabling anonymous access on individual containers</label>
+<label><input asp-for="Account.SharedKey"/> Enable storage account key access</label>
+<label><input asp-for="Account.Entra"/> Default to Microsoft Entra authorization in the Azure portal</label>
+<label>Minimum TLS version<select asp-for="Account.Tls"><option>1.2</option></select></label>
+<p class="muted">Configuration only. No keys, tokens or data access are issued.</p>
+<p>Anonymous access also requires a container setting. The portal authorization preference grants no permissions.</p>
+<div id="copy-scope" hidden="@(StoragePolicy.Find(Model.Account)?.BlobPolicy != true)">
+<label>Permitted scope for copy operations (preview)
+<select asp-for="Account.CopyScope">
+<option value="All">From any storage account</option>
+<option value="AAD">From storage accounts in the same Microsoft Entra tenant</option>
+<option value="PrivateLink">From storage accounts with a private link to the same virtual network</option>
+</select></label>
+</div>
+<div id="replication-policy" hidden="@(StoragePolicy.Find(Model.Account)?.BlobPolicy != true || Model.Account.Hns)">
+<label><input asp-for="Account.CrossTenant"/> Allow cross-tenant replication</label>
+<p>Only the account preference is recorded. No replication policies or data transfers are created.</p>
+</div>

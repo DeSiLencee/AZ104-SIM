@@ -1,0 +1,8 @@
+@model AzureScope.Web.Pages.SubscriptionDetailModel
+<dl class="essentials">
+    <dt>Subscription ID</dt><dd>@Model.Subscription.Id</dd>
+    <dt>Status</dt><dd>@Model.Subscription.State</dd>
+    <dt>Directory</dt><dd>AzureScope Training Directory</dd>
+    <dt>Tenant ID</dt><dd>@Model.Subscription.TenantId</dd>
+    <dt>Resource ID</dt><dd><code>/subscriptions/@Model.Subscription.Id</code></dd>
+</dl>

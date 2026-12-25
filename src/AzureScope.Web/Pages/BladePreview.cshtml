@@ -1,0 +1,13 @@
+@page "/development/blade-preview"
+@using AzureScope.Web.Portal
+@model AzureScope.Web.Pages.BladePreviewModel
+@{
+    ViewData["Title"] = "Resource blade preview";
+}
+@{
+    var blade = new ResourceBladeView("Resource blade preview", "Development preview — not an Azure resource",
+        [new("General", [new("Overview", "?section=overview", !Model.IsSettings)]),
+        new("Settings", [new("Settings", "?section=settings", Model.IsSettings)])],
+        [], Model.IsSettings ? "Settings" : "Overview", "Layout preview only. No resource is deployed.");
+}
+<partial name="_ResourceBlade" model="blade" />

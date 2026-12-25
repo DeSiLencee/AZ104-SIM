@@ -1,0 +1,53 @@
+@page "/authorization-preview/{id:guid}"
+@model AuthorizationPreviewModel
+@{
+    ViewData["Title"] = "Authorization preview";
+    ViewData["ParentLabel"] = Model.Target.Name + " | Access control (IAM)";
+    ViewData["ParentRoute"] = Model.Target.IamUrl + "&view=check";
+}
+<link rel="stylesheet" href="/css/iam.css" asp-append-version="true"/>
+<div class="iam">
+<h1>Authorization preview</h1>
+<p>AzureScope training only · @Model.Target.Name · @Model.Target.ArmId</p>
+<form method="get">
+    <dl class="essentials">
+    <dt><label for="workflow">Workflow</label></dt>
+    <dd><select id="workflow" name="workflow">
+    @foreach (var item in AuthorizationPreviewModel.Available)
+    {<option selected="@(Request.Query["workflow"]==item.ToString())">@item</option>}
+    </select></dd>
+    <dt><label for="operation">Atomic operation</label></dt>
+    <dd><select id="operation" name="operation"><option value="">Select an operation</option>
+    @foreach (var operation in Permissions.Operations.Where(o=>o.AppliesTo(Model.Target)))
+    {<option selected="@(Request.Query["operation"]==operation.Id)">@operation.Id</option>}
+    </select></dd>
+    <dt><label for="related">Related resource ID</label></dt><dd><input id="related" name="related" value="@Request.Query["related"]"/></dd>
+    <dt><label for="child">Existing subnet ID</label></dt><dd><input id="child" name="child" value="@Request.Query["child"]"/></dd>
+    <dt><label for="name">Proposed VM or peering name</label></dt><dd><input id="name" name="name" maxlength="80" value="@Request.Query["name"]"/></dd>
+    <dt><label for="reverse">Reciprocal peering name</label></dt><dd><input id="reverse" name="reverse" maxlength="80" value="@Request.Query["reverse"]"/>
+    <label><input type="checkbox" name="reciprocal" value="true" checked="@(Request.Query["reciprocal"]=="true")"/> Include reciprocal peering</label></dd>
+    </dl>
+    <button class="primary">Evaluate</button>
+</form>
+@if (Model.Result is {} result)
+{
+    <h2>Requirements</h2>
+    <p id="authorization-result">@result.Identity.Name · @result.Entitlement · @result.Execution</p>
+    @if(result.Plan.Invalid!=null){<p role="alert">@result.Plan.Invalid</p>}
+    @foreach (var issue in result.Plan.Unresolved){<p>@issue</p>}
+    <div class="iam-scroll"><table><thead><tr><th>Requirement</th><th>Operation</th><th>Scope</th><th>Result</th></tr></thead>
+    <tbody>
+    @for (var g = 0; g < result.Plan.Requirements.Count; g++)
+    {
+        var group = result.Plan.Requirements[g];
+        @for (var i = 0; i < group.Alternatives.Count; i++)
+        {
+            var requirement = group.Alternatives[i];
+            var evaluated = result.Results.ElementAtOrDefault(g)?.Alternatives[i];
+            <tr><td>@group.Reason</td><td>@requirement.Operation</td><td>@requirement.Target.Scope.ArmId</td>
+            <td>@(evaluated?.Result.ToString() ?? "Unevaluated")</td></tr>
+        }
+    }
+    </tbody></table></div>
+}
+</div>

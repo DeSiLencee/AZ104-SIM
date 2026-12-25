@@ -1,0 +1,40 @@
+@page "/activity-log"
+@model AzureScope.Web.Pages.ActivityLogModel
+@{
+    ViewData["Title"] = "Activity log";
+}
+<h1>Activity log</h1>
+<p class="availability">Simulated Azure management activity. No events are retrieved from Azure.</p>
+<form method="get" class="filters">
+    <label>Timespan <select name="Days">
+        @foreach (var days in new[] { 1, 7, 30, 0 })
+        {
+            <option value="@days" selected="@(days == Model.Days)">@(days == 0 ? "All time" : $"Last {days} days")</option>
+        }
+    </select></label>
+    <label>Subscription <select name="Subscription"><option value="">All</option>
+        @foreach (var subscription in Model.Subscriptions) { <option value="@subscription.Id" selected="@(subscription.Id == Model.Subscription)">@subscription.Name</option> }
+    </select></label>
+    <label>Resource group <input name="Group" value="@Model.Group" /></label>
+    <label>Operation <select name="Operation"><option value="">All</option>
+        @foreach (var operation in AzureScope.Web.Pages.ActivityLogModel.Operations) { <option selected="@(operation == Model.Operation)">@operation</option> }
+    </select></label>
+    <label>Status <select name="Status"><option value="">All</option>
+        @foreach (var status in new[] { "Succeeded", "Failed" }) { <option selected="@(status == Model.Status)">@status</option> }
+    </select></label>
+    <button type="submit">Apply filters</button>
+</form>
+<h2>Events</h2>
+@if (Model.Events.Count == 0) { <p>No management events match these filters.</p> }
+@foreach (var entry in Model.Events)
+{
+    <details class="event">
+        <summary>@entry.Operation · @entry.Status · @entry.GroupName · @entry.TimestampUtc.ToString("u")</summary>
+        <dl class="essentials">
+            <dt>Event ID</dt><dd>@entry.Id</dd><dt>Correlation ID</dt><dd>@entry.CorrelationId</dd>
+            <dt>Category</dt><dd>@entry.Category</dd><dt>Caller</dt><dd>@entry.Caller</dd>
+            <dt>Resource ID</dt><dd><code>@entry.ResourceId</code></dd><dt>Subscription ID</dt><dd>@entry.SubscriptionId</dd>
+            <dt>Details</dt><dd>@entry.Detail</dd>
+        </dl>
+    </details>
+}

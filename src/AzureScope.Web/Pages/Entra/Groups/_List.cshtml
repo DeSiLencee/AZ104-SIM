@@ -1,0 +1,39 @@
+@model AzureScope.Web.Pages.Entra.Groups.IndexModel
+@{
+    bool deleted=Model.Section=="deleted";
+    var columns=deleted?new[]{"Name","Membership type","Deletion date","Permanent deletion date","Object ID","Group type"}:
+        new[]{"Name","Object ID","Group type","Membership type","Source","Email address","Membership processing status"};
+}
+<form id="users" data-groups method="post" action="@Context.Request.Path" asp-antiforgery="true">
+<input type="hidden" asp-for="Revision"/>
+<div class="tools">
+@if(!deleted){
+<a href="/entra/groups/create">＋ New group</a>
+<button name="operation" value="Delete group" disabled>Delete</button>
+}else{
+<button name="operation" value="Delete permanently" disabled>Delete permanently</button>
+<button name="operation" value="Restore group" disabled>Restore group</button>
+}
+<button type="button" id="csv">Download groups</button><a href="@Context.Request.Path">↻ Refresh</a>
+<details><summary>Manage view</summary><div id="columns"><strong>Manage columns</strong></div></details>
+</div>
+@if(deleted){<p>Restore within 30 days. Cloud security group recovery models a public-cloud preview. Expired groups require manual permanent deletion here.</p>}
+<div class="tools"><input id="query" type="search" placeholder="Search groups" value="@Context.Request.Query["q"]"/>
+<details><summary>＋ Add filter</summary><div id="filters"></div></details><button type="button" id="clear">Clear filters</button></div>
+<p id="count" role="status"></p>
+<div class="scroll"><table><thead><tr><th><input type="checkbox" id="all" aria-label="Select page"/></th>
+@foreach(var c in columns){<th><button type="button">@c</button></th>}</tr></thead>
+<tbody>
+@foreach(var g in Model.Data.Groups.Values.Where(g=>(g.DeletedUtc!=null)==deleted)){
+<tr data-expired="@(g.DeletedUtc?.AddDays(30)<=Model.Now?"yes":"no")">
+<td><input type="checkbox" name="selected" value="@g.Id" data-label="@g.Name · @g.Id" aria-label="Select @g.Name"/></td>
+<td>@if(deleted){@g.Name}else{<a href="/entra/groups/@g.Id" aria-label="@g.Name" data-initial="@System.Globalization.StringInfo.GetNextTextElement(g.Name)">@g.Name</a>}</td>
+@if(deleted){<td>@g.Membership</td><td>@g.DeletedUtc?.ToString("u")</td><td>@g.DeletedUtc?.AddDays(30).ToString("u")</td>}
+<td>@g.Id</td><td>@g.Type</td>
+@if(!deleted){<td>@g.Membership</td><td>Cloud</td><td>@(g.MailEnabled?g.Nickname+"@"+Model.Data.Tenant.Domain:"")</td><td>@g.Processing</td>}
+</tr>
+}
+</tbody></table></div>
+<p id="empty">No groups found.</p>
+<div class="tools"><button type="button" id="prev">‹ Previous</button><span id="page"></span><button type="button" id="next">Next ›</button></div>
+</form>

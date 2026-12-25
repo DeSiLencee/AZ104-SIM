@@ -1,0 +1,62 @@
+@page "/resource-groups/create"
+@model AzureScope.Web.Pages.CreateGroupModel
+@using AzureScope.Simulation.Management
+@{
+    ViewData["Title"] = "Create a resource group";
+    ViewData["ParentLabel"] = "Resource groups";
+    ViewData["ParentRoute"] = "/services/resource-groups";
+    var tagFields = (Model.Tags, Model.Step == "Tags");
+}
+<h1>Create a resource group</h1>
+<form method="post" class="wizard">
+    <nav class="wizard-steps" aria-label="Creation steps">
+        @foreach (var step in new[] { "Basics", "Tags", "Review + create" })
+        {
+            <button type="submit" name="action" value="@step" aria-current="@(step == Model.Step ? "step" : null)">@step</button>
+        }
+    </nav>
+    <div class="wizard-content">
+    @if (Model.Step == "Basics")
+    {
+        <p><strong>Resource group</strong> – A container for related resources in an Azure subscription. Group resources you want to manage together.</p>
+        <h2>Project details</h2>
+        <div class="field"><label for="subscription">Subscription <span aria-hidden="true">*</span></label><select id="subscription" name="SubscriptionId" aria-required="true">
+            @foreach (var subscription in Model.Subscriptions)
+            {
+                <option value="@subscription.Id" selected="@(subscription.Id == Model.SubscriptionId)">@subscription.Name</option>
+            }
+        </select></div>
+        <div class="field"><label for="group-name">Resource group <span aria-hidden="true">*</span></label><input id="group-name" name="Name" value="@Model.Name" maxlength="90" aria-required="true" /></div>
+        <h2>Resource details</h2>
+        <div class="field"><label for="group-region">Region <span aria-hidden="true">*</span></label><select id="group-region" name="Location" aria-required="true" aria-describedby="region-hint">
+            <option value="">Select a region</option>
+            @foreach (var region in RegionCatalog.All)
+            {
+                <option value="@region.Id" selected="@(region.Id == Model.Location)">@region.Name</option>
+            }
+        </select></div>
+        <p class="muted" id="region-hint">This region stores the resource group metadata.</p>
+    }
+    else
+    {
+        <input type="hidden" name="SubscriptionId" value="@Model.SubscriptionId" />
+        <input type="hidden" name="Name" value="@Model.Name" />
+        <input type="hidden" name="Location" value="@Model.Location" />
+    }
+    <partial name="_TagFields" model="tagFields" />
+    @if (Model.Step == "Review + create")
+    {
+        if (Model.Error is not null) { <p role="alert" class="availability validation-error">@Model.Error</p> }
+        else if (Model.Valid) { <p role="status" class="availability validation-success">Validation passed.</p> }
+        <dl class="essentials"><dt>Subscription</dt><dd>@Model.Subscriptions.FirstOrDefault(s => s.Id == Model.SubscriptionId)?.Name</dd>
+            <dt>Resource group</dt><dd>@Model.Name</dd><dt>Region</dt><dd>@RegionCatalog.Display(Model.Location ?? "")</dd>
+            <dt>Tags</dt><dd>@string.Join(", ", TagField.Read(Model.Tags).Select(tag => $"{tag.Name}={tag.Value}"))</dd></dl>
+    }
+    </div>
+    <div class="wizard-actions command-bar">
+        @if (Model.Step == "Basics") { <button class="primary" name="action" value="Review + create">Review + create</button><button disabled>‹ Previous</button><button name="action" value="Tags">Next: Tags ›</button> }
+        @if (Model.Step == "Tags") { <button name="action" value="Basics">Previous</button><button class="primary" name="action" value="Review + create">Next: Review + create</button> }
+        @if (Model.Step == "Review + create") { <button name="action" value="Tags">Previous</button><button class="primary" name="action" value="Create" disabled="@(!Model.Valid)">Create</button> }
+        <a href="/services/resource-groups">Cancel</a>
+    </div>
+</form>

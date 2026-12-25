@@ -1,0 +1,275 @@
+end http://127.0.0.1:56121/
+end http://127.0.0.1:56121/services/subscriptions
+end http://127.0.0.1:56121/subscriptions/348a6427-72f9-45df-b1cb-5e4e342916e6
+Home
+›
+Subscriptions
+›
+AzureScope Lab Subscription
+AzureScope Lab Subscription
+
+Subscription
+
+Search menu
+General
+Overview
+Activity log
+Access control (IAM)
+Tags
+Resource groups
+Resources
+Policies
+Essentials
+Subscription ID
+348a6427-72f9-45df-b1cb-5e4e342916e6
+Status
+Enabled
+Directory
+AzureScope Training Directory
+Tenant ID
+e8b4621c-a545-439a-8cc8-7648c2e5b7ab
+Resource ID
+/subscriptions/348a6427-72f9-45df-b1cb-5e4e342916e6
+end http://127.0.0.1:56121/compute/bd522f4f-778c-456a-99ac-9203f87d5c0a
+end http://127.0.0.1:56121/compute/bd522f4f-778c-456a-99ac-9203f87d5c0a?tab=Activity%20log
+Home
+›
+Virtual machines
+›
+win51221
+win51221 | Activity log
+
+Virtual machine
+
+Search menu
+General
+Overview
+Activity log
+Tags
+Settings
+Networking
+Disks
+Size
+Availability + scaling
+Properties
+Deployments
+Delete
+Refresh
+Activity log
+2026-12-21 08:27:06Z · Microsoft.Compute/virtualMachines/write · Succeeded
+2026-12-21 08:27:06Z · Microsoft.Compute/virtualMachines/write · Succeeded
+2026-12-21 08:27:05Z · Microsoft.Compute/virtualMachines/deallocate/action · Succeeded
+2026-12-21 08:27:05Z · Microsoft.Compute/virtualMachines/start/action · Succeeded
+2026-12-21 08:27:05Z · Microsoft.Compute/virtualMachines/powerOff/action · Succeeded
+2026-12-21 08:27:05Z · Microsoft.Compute/virtualMachines/restart/action · Succeeded
+2026-12-21 08:27:05Z · Microsoft.Compute/virtualMachines/write · Succeeded
+end http://127.0.0.1:56121/compute/bd522f4f-778c-456a-99ac-9203f87d5c0a?tab=Overview
+end http://127.0.0.1:56121/compute/bd522f4f-778c-456a-99ac-9203f87d5c0a?tab=Overview
+end http://127.0.0.1:56121/compute/bd522f4f-778c-456a-99ac-9203f87d5c0a?tab=Networking
+end http://127.0.0.1:56121/compute/7fcbd825-69a2-4663-aba8-944b198e1b6f
+end http://127.0.0.1:56121/compute/7fcbd825-69a2-4663-aba8-944b198e1b6f?tab=Effective%20security%20rules
+Home
+›
+Network interfaces
+›
+win51221-nic
+win51221-nic | Effective security rules
+
+Network interface
+
+Search menu
+General
+Overview
+Activity log
+Tags
+Settings
+IP configurations
+Network security group
+Properties
+Effective security rules
+Delete
+Refresh
+Effective security rules
+
+Training approximation · win51221-nic / snet-web. Both layers must permit the flow. VirtualNetwork includes eligible direct peers. Internet tag membership may be indeterminate. Load balancer probes are outside scope.
+
+Network interface · win51221-nsg
+Direction	Name	Priority	Source	Source ports	Destination	Port	Protocol	Action
+Inbound	Allow-TCP-3389	300	Any	*	Any	3389	TCP	Allow
+Inbound	AllowVnetInBound	65000	VirtualNetwork	*	VirtualNetwork	*	Any	Allow
+Inbound	AllowAzureLoadBalancerInBound	65001	AzureLoadBalancer	*	Any	*	Any	Allow
+Inbound	DenyAllInBound	65500	Any	*	Any	*	Any	Deny
+Outbound	AllowVnetOutBound	65000	VirtualNetwork	*	VirtualNetwork	*	Any	Allow
+Outbound	AllowInternetOutBound	65001	Any	*	Internet	*	Any	Allow
+Outbound	DenyAllOutBound	65500	Any	*	Any	*	Any	Deny
+Subnet · nsg-db
+Direction	Name	Priority	Source	Source ports	Destination	Port	Protocol	Action
+Inbound	AllowHttps	210	Any	*	Any	443	TCP	Allow
+Inbound	AllowVnetInBound	65000	VirtualNetwork	*	VirtualNetwork	*	Any	Allow
+Inbound	AllowAzureLoadBalancerInBound	65001	AzureLoadBalancer	*	Any	*	Any	Allow
+Inbound	DenyAllInBound	65500	Any	*	Any	*	Any	Deny
+Outbound	AllowVnetOutBound	65000	VirtualNetwork	*	VirtualNetwork	*	Any	Allow
+Outbound	AllowInternetOutBound	65001	Any	*	Internet	*	Any	Allow
+Outbound	DenyAllOutBound	65500	Any	*	Any	*	Any	Deny
+end http://127.0.0.1:56121/network/e6d98753-f0d5-431f-b0dc-aa114fed49fd
+end http://127.0.0.1:56121/
+end http://127.0.0.1:56121/network/e6d98753-f0d5-431f-b0dc-aa114fed49fd
+end http://127.0.0.1:56121/
+end http://127.0.0.1:56121/network/e6d98753-f0d5-431f-b0dc-aa114fed49fd
+end http://127.0.0.1:56121/network/e6d98753-f0d5-431f-b0dc-aa114fed49fd?tab=Subnets
+Home
+›
+Virtual networks
+›
+vnet-audit-prod
+vnet-audit-prod | Subnets
+
+Virtual network
+
+Search menu
+General
+Overview
+Activity log
+Tags
+Settings
+Address space
+Subnets
+Peerings
+Properties
+Refresh
+Delete
+Subnets
++ Subnet
+Name	Address range	Total	Available IPs	Network security group	
+snet-web	10.10.1.0/24	256	250	nsg-db	Delete
+snet-db	10.10.2.0/24	256	251	None	Delete
+end http://127.0.0.1:56121/network/e6d98753-f0d5-431f-b0dc-aa114fed49fd?tab=Subnets&editor=Subnet
+end http://127.0.0.1:56121/network/e6d98753-f0d5-431f-b0dc-aa114fed49fd?tab=Subnets
+Home
+›
+Virtual networks
+›
+vnet-audit-prod
+vnet-audit-prod | Subnets
+
+Virtual network
+
+Search menu
+General
+Overview
+Activity log
+Tags
+Settings
+Address space
+Subnets
+Peerings
+Properties
+Refresh
+Delete
+Subnets
++ Subnet
+Name	Address range	Total	Available IPs	Network security group	
+snet-web	10.10.1.0/24	256	250	nsg-db	Delete
+snet-db	10.10.2.0/24	256	251	None	Delete
+test25	10.10.25.0/25	128	123	None	Delete
+end http://127.0.0.1:56121/network/e6d98753-f0d5-431f-b0dc-aa114fed49fd?tab=Subnets&editor=Subnet
+end http://127.0.0.1:56121/network/e6d98753-f0d5-431f-b0dc-aa114fed49fd?tab=Subnets
+Home
+›
+Virtual networks
+›
+vnet-audit-prod
+vnet-audit-prod | Subnets
+
+Virtual network
+
+Search menu
+General
+Overview
+Activity log
+Tags
+Settings
+Address space
+Subnets
+Peerings
+Properties
+Refresh
+Delete
+Subnets
++ Subnet
+Name	Address range	Total	Available IPs	Network security group	
+snet-web	10.10.1.0/24	256	250	nsg-db	Delete
+snet-db	10.10.2.0/24	256	251	None	Delete
+test25	10.10.25.0/25	128	123	None	Delete
+test26	10.10.26.0/26	64	59	None	Delete
+end http://127.0.0.1:56121/compute/bb690c23-ff97-48b4-a1da-16048e774215
+end http://127.0.0.1:56121/compute/bb690c23-ff97-48b4-a1da-16048e774215?tab=Delete
+end http://127.0.0.1:56121/compute/bb690c23-ff97-48b4-a1da-16048e774215?tab=Delete
+Home
+›
+Disks
+›
+data51221
+data51221 | Delete
+
+Disk
+
+Search menu
+General
+Overview
+Activity log
+Tags
+Settings
+Size + performance
+Properties
+Delete
+Refresh
+Delete
+
+Resource is in use. Remove dependencies first.
+
+Confirm deletion of data51221. This cannot be undone.
+
+Type the resource name to confirm
+Delete Cancel
+end http://127.0.0.1:56121/resource-groups/7917a911-d510-44b3-a538-239e1f0bb7fb
+end http://127.0.0.1:56121/resource-groups/7917a911-d510-44b3-a538-239e1f0bb7fb?section=deployments
+Home
+›
+Resource groups
+›
+rg-audit-lab
+rg-audit-lab
+
+Resource group
+
+Search menu
+General
+Overview
+Activity log
+Access control (IAM)
+Tags
+Resource visualizer
+Settings
+Deployments
+Policies
+Properties
+Locks
+Delete resource group
+Refresh
+Deployments
+compute-e21352546f084502860050a8616395f3 · Succeeded · 2026-12-21 08:27:06Z
+compute-2d8362adc0754ad1bfb43d22c2666c74 · Succeeded · 2026-12-21 08:27:05Z
+virtualNetworks-5d2a6803f8344c1aa58e405066c09ce2 · Succeeded · 2026-12-21 08:27:04Z
+networkSecurityGroups-c60c5f7777964426815f86066960c244 · Succeeded · 2026-12-21 08:27:02Z
+virtualNetworks-28d1f2504c87439da414c8e52a219223 · Succeeded · 2026-12-21 08:27:01Z
+end http://127.0.0.1:56121/resource-groups/7917a911-d510-44b3-a538-239e1f0bb7fb
+end http://127.0.0.1:56121/resource-groups/7917a911-d510-44b3-a538-239e1f0bb7fb?section=delete
+end http://127.0.0.1:56121/resource-groups/7917a911-d510-44b3-a538-239e1f0bb7fb?handler=Delete
+Home
+›
+Error
+Something went wrong
+
+Return to the AzureScope home page and try again.
+PASS end

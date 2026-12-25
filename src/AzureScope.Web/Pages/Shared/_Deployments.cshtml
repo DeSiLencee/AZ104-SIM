@@ -1,0 +1,8 @@
+@model AzureScope.Web.Pages.GroupDetailModel
+@inject AzureScope.Web.Portal.PortalInventory Inventory
+@{ var history = await Inventory.History(Model.Group); }
+@if(history.Count==0){<p>No deployments.</p>}
+@foreach(var d in history){
+    <details><summary>@d.Name · @d.ProvisioningState · @d.TimestampUtc.ToString("u")</summary>
+    @foreach(var op in d.Operations){<p>@op.TargetId</p>}</details>
+}

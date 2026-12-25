@@ -1,0 +1,109 @@
+@model NetworkModel
+@inject PortalInventory Inventory
+@{
+    var n=Model.Item;
+    var op=Model.Editor!;
+    var x=Model.Input;
+    var adding=x.Child==null;
+    var deletion=op.StartsWith("Delete");
+    var compatible=Model.All.Where(v=>v.Group.SubscriptionId==n.Group.SubscriptionId && v.Id!=n.Id);
+    var operation=ApplicationOperations.Primary("Network",op);
+    var canSubmit=op switch
+    {
+        "Delete" => await Inventory.Can(n.Id,"Microsoft.Network/"+n.Provider+"/delete"),
+        "Associate" or "Dissociate" => true, // The selected subnet determines the write scope.
+        _ => operation != null && await Inventory.CanBelow(n.Id,operation)
+    };
+    var title=op switch {
+        "Subnet"=>adding?"Add a subnet":"Edit subnet",
+        "Associate"=>"Associate subnet","Dissociate"=>"Dissociate subnet",
+        "Peer"=>adding?"Add peering":"Peering settings",
+        "Rule"=>(adding?"Add ":"Edit ")+Model.Section.ToLowerInvariant().TrimEnd('s'),
+        _=>"Delete "+(op=="Delete"?n.Type:op[6..])
+    };
+}
+<aside class="net-editor" aria-label="@title">
+    <h2>@title</h2><p class="muted">@n.Name</p>
+    @if(Model.Error!=null){<p class="availability validation-error" role="alert">@Model.Error</p>}
+    @if(deletion){
+        var name=op=="Delete"?n.Name:n.Subnets.Cast<NetworkChild>().Concat(n.Rules).Concat(n.Links).FirstOrDefault(c=>c.Id==x.Child)?.Name;
+        <p>Delete <strong>@name</strong>? This action cannot be undone.</p>
+        @if(op=="DeletePeer"){<p>The remote link will be disconnected. Delete it separately before reconnecting.</p>}
+        @if(op=="Delete"){<p>All child subnets or security rules will also be removed.</p>}
+        <label>Type the name to confirm<input name="Input.Confirm" required/></label>
+    }
+    else if(op=="Subnet"){
+        <label>Subnet purpose<select disabled><option>Default</option></select></label>
+        <label>Name *<input name="Input.Name" value="@x.Name" readonly="@(!adding)"/></label>
+        <h3>IPv4</h3><p>@string.Join(", ",n.Spaces.Select(s=>s.Prefix))</p>
+        <label>Subnet address range *<input name="Input.Prefix" value="@x.Prefix" placeholder="10.0.1.0/24"/></label>
+        @if(n.Subnets.FirstOrDefault(s=>s.Id==x.Child) is { } existingSubnet){
+            var endpoint = existingSubnet.StorageEndpoint;
+            <h3>Service endpoints</h3>
+            <input type="hidden" name="Input.EditEndpoint" value="true"/>
+            <label>Services<select name="Input.StorageEndpoint">
+                <option value="">None</option>
+                @foreach(var service in new[]{"Microsoft.Storage","Microsoft.Storage.Global"}){
+                    <option disabled="@(endpoint != null && endpoint != service)" selected="@(endpoint==service)">@service</option>
+                }
+            </select></label>
+            <p>To switch services, select None and save first. Removing an endpoint retains Storage firewall rules.</p>
+            <label>Enter the subnet name to confirm an endpoint change<input name="Input.Confirm"/></label>
+        }
+        <h3>Security</h3>
+        <label>Network security group<select name="Input.Target"><option value="">None</option>
+        @foreach(var sg in compatible.Where(v=>!v.IsVnet && v.Location==n.Location)){<option value="@sg.Id" selected="@(x.Target==sg.Id)">@sg.Name (@sg.Group.Name)</option>}
+        </select></label>
+    }
+    else if(op=="Associate"){
+        var vs=compatible.Where(v=>v.IsVnet && v.Location==n.Location);
+        <label>Virtual network<select id="vnet"><option value="">Select a virtual network</option>
+        @foreach(var v in vs){<option value="@v.Id">@v.Name (@v.Group.Name)</option>}</select></label>
+        <label>Subnet<select name="Input.Child" data-parent="vnet"><option value="">Select a subnet</option>
+        @foreach(var s in vs.SelectMany(v=>v.Subnets).Where(s=>s.NsgId==null)){<option value="@s.Id" data-owner="@s.ParentId">@s.Name</option>}</select></label>
+    }
+    else if(op=="Dissociate"){<p>Dissociate this network security group from the selected subnet?</p>}
+    else if(op=="Peer"){
+        <h3>Remote virtual network summary</h3>
+        @if(adding){
+            <label>Peering link name *<input name="Input.RemoteName" value="@x.RemoteName"/></label>
+            <label>Subscription<select disabled><option>@Model.Subscription</option></select></label>
+            <label>Virtual network *<select name="Input.Target"><option value="">Select a virtual network</option>
+            @foreach(var v in compatible.Where(v=>v.IsVnet)){<option value="@v.Id" selected="@(x.Target==v.Id)">@v.Name (@v.Group.Name)</option>}</select></label>
+            <h3>Remote virtual network peering settings</h3>
+            <label><input type="checkbox" name="Input.RemoteAccess" value="true" checked="@x.RemoteAccess"/> Allow the peered virtual network to access @n.Name</label>
+            <label><input type="checkbox" name="Input.RemoteForward" value="true" checked="@x.RemoteForward"/> Allow the peered virtual network to receive forwarded traffic from @n.Name</label>
+        }else{<p>@Model.All.FirstOrDefault(v=>v.Id==x.Target)?.Name</p>}
+        <h3>Local virtual network summary</h3>
+        <label>Peering link name *<input name="Input.Name" value="@x.Name" readonly="@(!adding)"/></label>
+        <h3>Local virtual network peering settings</h3>
+        <label><input type="checkbox" name="Input.Access" value="true" checked="@x.Access"/> Allow @n.Name to access the peered virtual network</label>
+        <label><input type="checkbox" name="Input.Forward" value="true" checked="@x.Forward"/> Allow @n.Name to receive forwarded traffic from the peered virtual network</label>
+        <p class="muted">Forwarding preferences are stored. Appliances and gateway transit are unavailable.</p>
+    }
+    else if(op=="Rule"){
+        var r=x.Rule;
+        <p class="muted">Training scope: one address, CIDR or supported service tag per side. Live service tag ranges are unavailable.</p>
+        <input type="hidden" name="Input.Rule.Direction" value="@r.Direction"/>
+        @foreach(var side in new[]{"Source","Destination"}){
+            var value=side=="Source"?r.Source:r.Destination;
+            var tags=new[]{"VirtualNetwork","AzureLoadBalancer","Internet"};
+            var mode=value=="Any"?"Any":tags.Contains(value)?"Service Tag":"IP Addresses";
+            <label>@side<select name="@side" data-mode="@side">@foreach(var m in new[]{"Any","IP Addresses","Service Tag"}){<option selected="@(mode==m)">@m</option>}</select></label>
+            <label data-ip="@side">@side IP addresses/CIDR ranges<input name="Input.Rule.@side" value="@(mode=="IP Addresses"?value:"")"/></label>
+            <label data-tag="@side">@side service tag<select name="@(side+"Tag")">@foreach(var tag in tags){<option selected="@(value==tag)">@tag</option>}</select></label>
+            @if(side=="Source"){<label>Source port ranges *<input name="Input.Rule.SourcePorts" value="@r.SourcePorts"/></label>}
+        }
+        <label>Service<select id="preset"><option value="">Custom</option><option value="80">HTTP</option><option value="443">HTTPS</option><option value="22">SSH</option><option value="3389">RDP</option></select></label>
+        <label>Destination port ranges *<input name="Input.Rule.DestinationPorts" value="@r.DestinationPorts"/></label>
+        <fieldset><legend>Protocol</legend>@foreach(var protocol in new[]{"Any","TCP","UDP","ICMP","ESP","AH"}){<label><input name="Input.Rule.Protocol" type="radio" value="@protocol" checked="@(protocol==r.Protocol)"/> @protocol</label>}</fieldset>
+        <fieldset><legend>Action</legend>@foreach(var action in new[]{"Allow","Deny"}){<label><input name="Input.Rule.Action" type="radio" value="@action" checked="@(action==r.Action)"/> @action</label>}</fieldset>
+        <label>Priority *<input type="number" name="Input.Rule.Priority" value="@r.Priority"/></label>
+        <label>Name *<input name="Input.Rule.Name" value="@r.Name" readonly="@(!adding)"/></label>
+        <label>Description<textarea name="Input.Rule.Description" maxlength="140">@r.Description</textarea></label>
+    }
+    <div class="wizard-actions command-bar">
+        <button class="@(deletion?"danger":"primary")" name="action" value="@op" disabled="@(!canSubmit)">@(deletion?"Delete":op is "Associate" or "Dissociate"?"OK":adding?"Add":"Save")</button>
+        <a href="@Model.TabUrl(Model.Section)">Cancel</a>
+    </div>
+</aside>

@@ -1,0 +1,77 @@
+@model ComputeInput
+@inject PortalInventory NetworkInventory
+@{
+    ViewData.TemplateInfo.HtmlFieldPrefix = "Input";
+    var account = Model.Account;
+    var selected = account.PublicAccess == "Enabled" && account.Firewall.DefaultAction == "Deny";
+}
+<div data-storage-network>
+<h2>Public network access</h2>
+<label>Public network access
+<select asp-for="Account.PublicAccess"><option value="Enabled">Enable</option><option value="Disabled">Disable</option></select>
+</label>
+<label data-scope>Public network access scope
+<select asp-for="Account.Firewall.DefaultAction">
+    <option value="Allow">Enabled from all networks</option>
+    <option value="Deny">Enabled from selected networks</option>
+</select>
+</label>
+<p class="muted">Switching scope retains saved rules. Disabling public access takes precedence over the firewall. Existing exceptions can still apply in Azure.</p>
+<p data-inactive>Saved IP rules are retained. Select Enable and Enabled from selected networks to edit them.</p>
+<div data-rules hidden="@(!selected)">
+<h2>Virtual networks</h2>
+<p>Configure service endpoints under Virtual network → Subnets first. Microsoft.Storage covers the same region and supported region pairs. Use Microsoft.Storage.Global for other regions.</p>
+@{
+    var accountRegion = ViewData["AccountRegion"] as string ?? Model.Location;
+    var subscriptions = await NetworkInventory.Subscriptions();
+    var parents = await NetworkInventory.StorageParents();
+    var networks = parents.Values.DistinctBy(v => v.Id);
+}
+<details open="@(Model.AddSubnets.Any(parents.ContainsKey))">
+<summary>Add existing virtual network</summary>
+<label>Filter virtual networks and subnets<input type="search" data-subnet-filter autocomplete="off"/></label>
+<label>Subscription<select data-network-subscription>
+    <option value="">All subscriptions</option>
+    @foreach(var subscription in subscriptions.Where(s=>networks.Any(v=>v.Group.SubscriptionId==s.Id))){
+        <option value="@subscription.Id">@subscription.Name</option>
+    }
+</select></label>
+@foreach(var network in networks){
+    foreach(var subnet in network.Subnets.Where(s => parents.ContainsKey(s.Id))){
+        if(ViewData["LinkedSubnets"] is HashSet<Guid> linked && linked.Contains(subnet.Id)) continue;
+        var chosen = Model.AddSubnets.Contains(subnet.Id);
+        var version = chosen ? Model.SubnetVersions.GetValueOrDefault(subnet.Id) : network.Version;
+        <input type="hidden" name="Input.SubnetParents[@subnet.Id]" value="@network.Id"/>
+        <input type="hidden" name="Input.SubnetSubscriptions[@subnet.Id]" value="@network.Group.SubscriptionId"/>
+        <input type="hidden" name="Input.SubnetVersions[@subnet.Id]" value="@version"/>
+        <label data-eastus="@(StorageNetworkPolicy.EndpointStatus("eastus", network.Location, subnet.StorageEndpoint))" data-westeurope="@(StorageNetworkPolicy.EndpointStatus("westeurope", network.Location, subnet.StorageEndpoint))" data-subscription="@network.Group.SubscriptionId"><input type="checkbox" name="Input.AddSubnets" value="@subnet.Id" checked="@Model.AddSubnets.Contains(subnet.Id)"/>
+        @(subscriptions.FirstOrDefault(s=>s.Id==network.Group.SubscriptionId)?.Name) / @network.Group.Name / @network.Name / @subnet.Name · @network.Location · @(subnet.StorageEndpoint ?? "No Storage endpoint") · <span data-compatibility>@StorageNetworkPolicy.EndpointStatus(accountRegion, network.Location, subnet.StorageEndpoint)</span></label>
+    }
+}
+</details>
+<h2>IP addresses</h2>
+<label>IPv4 address or CIDR
+<textarea asp-for="Account.Firewall.IpRules" rows="5" maxlength="@StorageNetworkPolicy.MaxCharacters" spellcheck="false"></textarea></label>
+<p>One public IPv4 address or network per line, up to 400 rules. Delete a line to remove a rule. Enter individual addresses for /31 and /32. Client IP discovery is unavailable offline.</p>
+<h2>Resource instances</h2>
+<p>Resource instance identity rules are unavailable in this lab.</p>
+<h2>Exceptions</h2>
+<label><input asp-for="Account.Firewall.AzureServices"/> Allow Azure services on the trusted services list to access this storage account</label>
+<label><input asp-for="Account.Firewall.Logging"/> Allow read access to storage logging from any network</label>
+<label><input asp-for="Account.Firewall.Metrics"/> Allow read access to storage metrics from any network</label>
+<p>Exceptions do not grant data permissions.</p>
+</div>
+<h2>Private endpoints</h2>
+<p>Private endpoint connections are unavailable in this lab.</p>
+<h2>Network routing</h2>
+<label>Routing preference<select asp-for="Account.Routing">
+<option value="Microsoft">Microsoft network routing</option>
+<option value="Internet">Internet routing</option>
+</select></label>
+<div data-publication>
+<label><input asp-for="Account.Firewall.PublishMicrosoft"/> Publish Microsoft network routing endpoints</label>
+<label><input asp-for="Account.Firewall.PublishInternet"/> Publish Internet routing endpoints</label>
+</div>
+<p class="muted">Offline configuration only. This lab offers routing changes on Standard accounts. No endpoints are published and no traffic is evaluated.</p>
+</div>
+<script src="/js/storage-network.js" defer></script>

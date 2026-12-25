@@ -1,0 +1,9 @@
+PASS restart, peerings, addressing and VM dependencies
+PASS mixed
+PASS guardrails
+PASS service-navigation
+PASS portal-smoke
+PASS shell-controls
+PASS networking
+PASS compute
+PASS unrelated group preserved, zero live dependents, integrity ok, no FK violations

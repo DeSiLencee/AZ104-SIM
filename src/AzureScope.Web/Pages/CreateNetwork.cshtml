@@ -1,0 +1,74 @@
+@page "/network/create/{kind}"
+@model CreateNetworkModel
+@{
+    var step=Model.Step;
+    int index=Model.Steps.IndexOf(step);
+    var tags=(Model.Tags,step=="Tags"); bool review=step=="Review + create";
+}
+<h1>@ViewData["Title"]</h1>
+<form method="post" class="wizard network-form">
+    <nav class="wizard-steps" aria-label="Creation steps">
+        @foreach(var tab in Model.Steps){
+            <button name="action" value="@tab" aria-current="@(tab==step?"step":null)">@tab</button>
+        }
+    </nav>
+    <div class="wizard-content">
+        <div hidden="@(step!="Basics")">
+            <h2>Project details</h2>
+            <div class="field"><label for="subscription">Subscription *</label>
+            <select id="subscription" name="SubscriptionId">@foreach(var s in Model.Subs){<option value="@s.Id" selected="@(s.Id==Model.SubscriptionId)">@s.Name</option>}</select></div>
+            <div class="field"><label for="group">Resource group *</label>
+            <select id="group" name="GroupId"><option value="">Select a resource group</option>
+            @foreach(var g in Model.Groups){<option data-owner="@g.SubscriptionId" value="@g.Id" selected="@(g.Id==Model.GroupId)">@g.Name</option>}</select></div>
+            <p><a href="/resource-groups/create">Create new</a></p>
+            <h2>Instance details</h2>
+            <div class="field"><label for="network-name">@(Model.Vnet?"Virtual network name":"Name") *</label><input id="network-name" name="Name" value="@Model.Name"/></div>
+            <div class="field"><label for="region">Region *</label><select id="region" name="Location"><option value="">Select a region</option>
+            @foreach(var r in RegionCatalog.All){<option value="@r.Id" selected="@(r.Id==Model.Location)">@r.Name</option>}</select></div>
+        </div>
+        @if(Model.Vnet){
+            <div hidden="@(step!="Security")">
+                <p>These security services are unavailable in AzureScope.</p>
+                @foreach(var item in new[]{"Azure Bastion","Azure Firewall","Azure DDoS Network Protection"}){
+                    <h2>@item</h2><label><input type="checkbox" disabled/> Enable @item</label>
+                }
+            </div>
+            <div hidden="@(step!="IP addresses")">
+                <h2>IPv4 address space</h2>
+                <label>Address space (comma-separated CIDRs) <input name="Spaces" size="36" value="@Model.Spaces"/></label>
+                <h2>Subnets</h2>
+                <button name="action" value="Subnet">+ Subnet</button>
+                <table><thead><tr><th>Subnet name</th><th>Subnet address range</th><th></th></tr></thead><tbody>
+                @for(var i=0;i<Model.Ranges.Count;i++){
+                    <tr><td><input aria-label="Subnet name" name="Ranges[@i].Name" value="@Model.Ranges[i].Name"/></td>
+                    <td><input aria-label="Subnet address range" name="Ranges[@i].Prefix" value="@Model.Ranges[i].Prefix"/></td>
+                    <td><button name="drop" value="@i">Remove</button></td></tr>
+                }
+                </tbody></table>
+            </div>
+        }
+        <partial name="_TagFields" model="tags" />
+        @if(review){
+            if(Model.Error!=null){<p class="availability validation-error" role="alert">@Model.Error</p>}
+            else{<p class="availability validation-success">Validation passed.</p>}
+            <h2>Basics</h2>
+            <dl class="essentials">
+                <dt>Subscription</dt><dd>@Model.Subs.FirstOrDefault(x=>x.Id==Model.SubscriptionId)?.Name</dd>
+                <dt>Resource group</dt><dd>@Model.Groups.FirstOrDefault(x=>x.Id==Model.GroupId)?.Name</dd>
+                <dt>Name</dt><dd>@Model.Name</dd><dt>Region</dt><dd>@RegionCatalog.Display(Model.Location??"")</dd>
+                @if(Model.Vnet){
+                    <dt>Address space</dt><dd>@Model.Spaces</dd>
+                    @foreach(var s in Model.Ranges){<dt>@s.Name</dt><dd>@s.Prefix</dd>}
+                }
+                <dt>Tags</dt><dd>@string.Join(", ",TagField.Read(Model.Tags).Select(t=>t.Name+"="+t.Value))</dd>
+            </dl>
+        }
+    </div>
+    <div class="wizard-actions command-bar">
+        @if(review){<button class="primary" name="action" value="Create" disabled="@(Model.Error!=null)">Create</button>}
+        else{<button class="primary" name="action" value="Review + create">Review + create</button>}
+        <button name="action" value="@Model.Steps[Math.Max(0,index-1)]" disabled="@(index==0)">‹ Previous</button>
+        @if(!review){<button name="action" value="@Model.Steps[index+1]">Next: @Model.Steps[index+1] ›</button>}
+    </div>
+</form>
+<script src="/js/network.js" defer></script>

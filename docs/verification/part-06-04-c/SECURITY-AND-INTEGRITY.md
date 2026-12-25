@@ -1,0 +1,19 @@
+# Security and persistence
+
+## Source inspection
+
+[Execution design](../../AZURE-AUTHORIZATION-ENFORCEMENT.md). IdentitySession resolves the server ticket, serializes requests sharing a session, rechecks account state and binds antiforgery to the generation. ResourceCommands starts a write transaction, validates session state, checks the current permission plan and revalidates before commit. Require rejects invalid plans, unresolved dependencies, empty results and missing grants. Unsupported dispatch falls back to a simulator limitation. This is implementation evidence for snapshot consistency. No deliberately paused two-writer test ran.
+
+## Current results
+
+- Invalidated accounts with a previously issued form received HTTP 400 and no new NSG. Browser 101–109 shows recovery with explicit operator return, a valid Reader form denied at 403 and a token retained across a second tab's identity switch rejected at 400. Restart requires recovery. SessionExpirationTests covers injected idle and absolute limits. Object attribution across rename remains open.
+- Network review followed by committed removal blocks creation, leaves deployment totals unchanged and records failure. Separate Chrome operator edits a role, removes group membership, restores it and observes changed execution on subsequent requests. An already admitted write can precede a committed revocation. Overlapping writer scheduling remains unverified.
+- Resolver test passes a missing command mapping to the atomic planner. The result is invalid with no requirements. Unknown handler and missing definition checks are distinct. No test-only product route. Subscription Reader, Contributor and Owner received the operator-only directory barrier on membership and delete submissions. This tests the gate before object validation.
+- Inventory theories cover two subscriptions, sibling groups and individual grants. Mixed NSGs exercise ordered filtering before client paging. Browser 11–14, 34–39 and 43 check search, hidden links, list and deployment markers. Browser 28 reads an actual assignment CSV, including one expected principal and excluding one foreign principal. Hidden identifiers, file-wide scope, page-turn behavior, related pickers, recents, cache history and directory audit need additional controls.
+- Compute denial asserts unchanged version, power, attachments and deployment count in EnforcementTests. B51–56 and B84–85 check specific denied POSTs. Linked peering checks both persisted versions. B87 only observes the local side. IAM B90–93 changes another profile's visibility. Built-in role deletion control absence gives UI evidence only.
+
+## Local integrity
+
+Runner copied solution and source without bin, obj or data, bound IPv4 loopback, used a new database under the copied solution and restarted the same process configuration. SQLite integrity returned ok and foreign_key_check no rows. The standalone read-only sqlite3 invocation could not open the stopped file. A read-only immutable SQLite connection after shutdown confirmed both checks and ten directory users. No learner database opened for inspection or migration. Current tests include PreviousSchemaMigratesWithExistingTopology, PreviousSchemaUpgradeAndIntegrity and role migrations. Arbitrary owner files remain untested.
+
+AS-01 ordered deletion passed ConfirmedGraphDeletion, versioned network cascade and cross-group dependency protection. Historical mixed browser cleanup remains separate. AS-02 passed default loopback startup, BindingTests including rejected unsafe settings and the actual local host. No Azure client or authentication was introduced. The primary page origin guard found no off-origin requests. No exhaustive process-wide network capture or fresh dependency vulnerability feed check. All verification code uses local sessions and fictional records. Temporary evidence paths are external to production configuration.

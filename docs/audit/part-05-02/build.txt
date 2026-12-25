@@ -1,0 +1,43 @@
+  Geri yüklenecek projeler belirleniyor...
+  Geri yükleme için tüm projeler güncel.
+  AzureScope.Core -> ./src/AzureScope.Core/bin/Debug/net10.0/AzureScope.Core.dll
+  AzureScope.Simulation -> ./src/AzureScope.Simulation/bin/Debug/net10.0/AzureScope.Simulation.dll
+  AzureScope.Infrastructure -> ./src/AzureScope.Infrastructure/bin/Debug/net10.0/AzureScope.Infrastructure.dll
+  AzureScope.Web -> ./src/AzureScope.Web/bin/Debug/net10.0/AzureScope.Web.dll
+  AzureScope.Tests -> ./tests/AzureScope.Tests/bin/Debug/net10.0/AzureScope.Tests.dll
+
+Oluşturma başarılı oldu.
+    0 Uyarı
+    0 Hata
+
+Geçen Süre 00:00:00.78
+./tests/AzureScope.Tests/bin/Debug/net10.0/AzureScope.Tests.dll (.NETCoreApp,Version=v10.0) için test çalıştırması
+Toplam 1 test dosyası belirtilen desenle eşleşti.
+
+Başarılı!  - Başarısız:     0, Başarılı:   136, Atlanan:     0, Toplam:   136, Süre: 3 s - AzureScope.Tests.dll (net10.0)
+  AzureScope.Core -> ./src/AzureScope.Core/bin/Release/net10.0/AzureScope.Core.dll
+  AzureScope.Infrastructure -> ./src/AzureScope.Infrastructure/bin/Release/net10.0/AzureScope.Infrastructure.dll
+  AzureScope.Simulation -> ./src/AzureScope.Simulation/bin/Release/net10.0/AzureScope.Simulation.dll
+  AzureScope.Web -> ./src/AzureScope.Web/bin/Release/net10.0/AzureScope.Web.dll
+  AzureScope.Tests -> ./tests/AzureScope.Tests/bin/Release/net10.0/AzureScope.Tests.dll
+
+Oluşturma başarılı oldu.
+    0 Uyarı
+    0 Hata
+
+Geçen Süre 00:00:00.71
+./tests/AzureScope.Tests/bin/Release/net10.0/AzureScope.Tests.dll (.NETCoreApp,Version=v10.0) için test çalıştırması
+Toplam 1 test dosyası belirtilen desenle eşleşti.
+
+Başarılı!  - Başarısız:     0, Başarılı:   136, Atlanan:     0, Toplam:   136, Süre: 3 s - AzureScope.Tests.dll (net10.0)
+  Geri yüklenecek projeler belirleniyor...
+  Geri yükleme için tüm projeler güncel.
+
+Şu kaynaklar kullanıldı:
+   https://api.nuget.org/v3/index.json
+
+Belirtilen `AzureScope.Web` projesinin geçerli kaynaklarda güvenlik açığı olan paketi yok.
+Belirtilen `AzureScope.Core` projesinin geçerli kaynaklarda güvenlik açığı olan paketi yok.
+Belirtilen `AzureScope.Infrastructure` projesinin geçerli kaynaklarda güvenlik açığı olan paketi yok.
+Belirtilen `AzureScope.Simulation` projesinin geçerli kaynaklarda güvenlik açığı olan paketi yok.
+Belirtilen `AzureScope.Tests` projesinin geçerli kaynaklarda güvenlik açığı olan paketi yok.

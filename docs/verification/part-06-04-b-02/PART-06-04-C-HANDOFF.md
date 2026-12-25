@@ -1,0 +1,8 @@
+# Final integration handoff
+
+Keep training isolated with disposable data. Preserve the 6.4B.1 browser baseline of 71 verified, 29 partial and 20 unverified. Use ../part-06-04-b-01/BROWSER-120-MATRIX.md for the 49 open steps. Recover the historical thirteen identifiers before claiming reconciliation.
+
+1. Resolve the 34 partial and 25 unverified rows in AUTHORIZATION-85-UPDATED.md. Start with a test-only omitted provider mapping, deleted and disabled sessions, two-tab stale forms, concurrent revocation, caller audit and foreign linked IDs. Extend group ownership, membership, role edit and assignment removal tests. Test proposed VM scope, rule target swaps and retained dependency state.
+2. Use two pages of mixed grants for counts, CSV bytes and identifiers, selectors, recent items, search, activity and deployment history before and after switching. Inspect browser network destinations. Check the mixed-resource browser cleanup workflow separately from AS-01 service assertions. AS-02 startup and configuration tests passed.
+3. Retain restrictions A/B VM creation, C disk changes, H role transitions and J VM cleanup. Require authoritative provider evidence before expanding those families. Keep D resize, E supported NSG association, F same-subscription peering, G unconditional assignments and I group deletion within existing supported bounds. Check both allow and deny cases. A simulator limitation cannot establish an RBAC denial.
+4. Run the final Debug and Release integration gate against current sources and reconcile outstanding browser results. Keep previous full results historical.

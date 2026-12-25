@@ -1,0 +1,743 @@
+using System.Net;
+using System.Text.RegularExpressions;
+using AzureScope.Core.Compute;
+using AzureScope.Core.Management;
+using AzureScope.Core.Networking;
+using AzureScope.Infrastructure;
+using AzureScope.Simulation.Compute;
+using AzureScope.Simulation.Iam;
+using AzureScope.Simulation.Identity;
+using AzureScope.Simulation.Management;
+using AzureScope.Simulation.Networking;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace AzureScope.Tests;
+
+[Collection("Portal host")]
+public sealed class EnforcementTests(PortalHost host) : IClassFixture<PortalHost>, IDisposable
+{
+    private readonly IServiceScope scope = host.Services.CreateScope();
+    private readonly HttpClient browser = new(new HttpClientHandler { AllowAutoRedirect = false })
+        { BaseAddress = host.Client.BaseAddress };
+    private T Service<T>() where T : notnull => scope.ServiceProvider.GetRequiredService<T>();
+    private AppDbContext Db => Service<AppDbContext>();
+    private IamService Iam => Service<IamService>();
+    public void Dispose() { browser.Dispose(); scope.Dispose(); }
+
+    private async Task<string> Token()
+    {
+        var page = await browser.GetStringAsync("/resource-groups/create");
+        var match = Regex.Match(page, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"");
+        Assert.True(match.Success);
+        return match.Groups[1].Value;
+    }
+
+    private async Task<HttpResponseMessage> Post(string route, params (string Key, object Value)[] fields)
+    {
+        var values = fields.ToDictionary(f => f.Key, f => f.Value.ToString()!);
+        values["__RequestVerificationToken"] = await Token();
+        return await browser.PostAsync(route, new FormUrlEncodedContent(values));
+    }
+
+    private async Task<(Guid User, AssignmentScope Group)> Setup(string alias)
+    {
+        var sub = (await Service<IManagementStore>().Subscriptions()).First();
+        var group = await Service<ResourceGroups>().Create(new(sub.Id, "rg-" + alias, "eastus", []));
+        var person = await Service<DirectoryService>().Save(new(){ LocalName=alias, DisplayName=alias,
+            Domain="azurescopelab.onmicrosoft.com" });
+        using var selected = await Post("/training-identity", ("user",person.Id), ("operation","select"));
+        Assert.Equal(HttpStatusCode.Redirect, selected.StatusCode);
+        return (person.Id, await Iam.Scope(group.GroupId!.Value));
+    }
+
+    private async Task Grant(AssignmentScope target, Guid user, string name) =>
+        await Iam.Assign(target.Id,target.ArmId,Catalog.Roles.Single(r=>r.Name==name).Id,[user],null,true);
+
+    [Theory]
+    [InlineData("withdraw104")]
+    [InlineData("return104")]
+    [InlineData("correct104")]
+    public async Task StorageReviewRequiresCurrentGrantAndSession(string name)
+    {
+        var (user, group) = await Setup(name);
+        await Grant(await Iam.Scope(group.Subscription.Id), user, "Reader");
+        await Grant(group, user, "Contributor");
+        const string route = "/compute/create/storage-accounts";
+        (string Key, object Value)[] input = [
+            ("Input.Subscription", group.Subscription.Id), ("Input.Group", group.Id),
+            ("Input.Location", "eastus"), ("Input.Name", name),
+            ("Input.Account.PublicAccess", "Enabled"), ("Input.Account.Firewall.DefaultAction", "Allow")
+        ];
+        var target = group.ArmId + "/providers/Microsoft.Storage/storageAccounts/" + name;
+        async Task CheckAbsent()
+        {
+            Assert.False(await Db.Set<StorageAccount>().AsNoTracking().AnyAsync(a => a.Name == name));
+            Assert.False(await Db.ManagementEvents.AnyAsync(e => e.ResourceId == target && e.Status == "Succeeded"));
+        }
+        if (name == "correct104")
+        {
+            using var invalid = await Post(route, [.. input, ("Input.Account.Firewall.IpRules", "invalid"), ("action", "Review + create")]);
+            Assert.Equal(HttpStatusCode.OK, invalid.StatusCode);
+            var invalidPage = await invalid.Content.ReadAsStringAsync();
+            Assert.Contains("dotted-decimal public IPv4", invalidPage);
+            Assert.DoesNotContain("Validation passed.", invalidPage);
+            using var back = await Post(route, [.. input, ("action", "Networking")]);
+            Assert.Equal(HttpStatusCode.OK, back.StatusCode);
+            Assert.Contains("value=\"Networking\" aria-current=\"step\"", await back.Content.ReadAsStringAsync());
+            await CheckAbsent();
+        }
+        using var review = await Post(route, [.. input, ("action", "Review + create")]);
+        Assert.Equal(HttpStatusCode.OK, review.StatusCode);
+        Assert.Contains("Validation passed.", await review.Content.ReadAsStringAsync());
+        await CheckAbsent();
+        if (name == "withdraw104")
+        {
+            var grant = Assert.Single(await Iam.Direct(group));
+            await Iam.Remove(group.Id, group.ArmId, new Dictionary<Guid, Guid> { [grant.Id] = grant.Version });
+        }
+        if (name == "return104")
+        {
+            var alternate = await Service<DirectoryService>().Save(new() { LocalName="reviewalt104",
+                DisplayName="reviewalt104", Domain="azurescopelab.onmicrosoft.com" });
+            foreach (var id in new[] { alternate.Id, user })
+            {
+                using var select = await Post("/training-identity", ("user", id), ("operation", "select"));
+                Assert.Equal(HttpStatusCode.Redirect, select.StatusCode);
+            }
+        }
+        using var submit = await Post(route, [.. input, ("action", "Create")]);
+        if (name == "correct104")
+        {
+            Assert.Equal(HttpStatusCode.Redirect, submit.StatusCode);
+            var saved = await Db.Set<StorageAccount>().AsNoTracking().Include(a => a.Group).SingleAsync(a => a.Name == name);
+            Assert.Equal(target, saved.ArmId, StringComparer.OrdinalIgnoreCase);
+            Assert.Equal("Allow", saved.Settings.Firewall.DefaultAction);
+            Assert.True(string.IsNullOrEmpty(saved.Settings.Firewall.IpRules));
+            var write = Assert.Single(await Db.ManagementEvents.Where(e => e.ResourceId == saved.ArmId &&
+                e.Operation == "Microsoft.Storage/storageAccounts/write" && e.Status == "Succeeded").ToListAsync());
+            Assert.Contains(user.ToString(), write.Caller, StringComparison.OrdinalIgnoreCase);
+            Assert.NotEqual(Guid.Empty, write.CorrelationId);
+            var deployment = await Db.Deployments.AsNoTracking().Include(d => d.Operations)
+                .SingleAsync(d => d.CorrelationId == write.CorrelationId);
+            Assert.Equal(group.ArmId, deployment.ScopeId);
+            Assert.Equal("Succeeded", deployment.ProvisioningState);
+            Assert.Contains(deployment.Operations, operation => operation.TargetId == saved.ArmId);
+            return;
+        }
+        if (name == "return104")
+        {
+            Assert.Equal(HttpStatusCode.OK, submit.StatusCode);
+            Assert.Contains("Review the account again", await submit.Content.ReadAsStringAsync());
+        }
+        else Assert.True(submit.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.OK);
+        await CheckAbsent();
+    }
+
+    [Fact]
+    public async Task StorageNetworkingRequiresLinkedGrantAtPostAndRejectsReplay()
+    {
+        var (user, group) = await Setup("stlinkgrant");
+        var subscription = group.Subscription.Id;
+        var other = await Service<ResourceGroups>().Create(new(subscription, "rg-stlinktarget", "eastus", []));
+        var network = await Service<Networks>().Create(new(true, subscription, other.GroupId!.Value,
+            "linkednet", "eastus", "10.5.0.0/16", [new("data", "10.5.1.0/24")], []));
+        var child = Assert.Single(network.Subnets);
+        child.SetStorageEndpoint("Microsoft.Storage");
+        await Db.SaveChangesAsync();
+        var account = await Service<ComputeService>().Create("storage-accounts", new()
+        {
+            Subscription = subscription, Group = group.Id, Name = "grantcheck104"
+        });
+        await Grant(await Iam.Scope(account.Id), user, "Reader");
+        var fields = new (string Key, object Value)[]
+        {
+            ("action", "Networking"), ("tab", "Networking"), ("Input.Version", account.Version),
+            ("Input.Account.PublicAccess", "Enabled"), ("Input.Account.Routing", "Microsoft"),
+            ("Input.Account.Firewall.DefaultAction", "Deny"), ("Input.Account.Firewall.IpRules", "8.8.8.8"),
+            ("Input.Account.Firewall.AzureServices", "false"), ("Input.Account.Firewall.Logging", "false"),
+            ("Input.Account.Firewall.Metrics", "false"), ("Input.Account.Firewall.PublishMicrosoft", "false"),
+            ("Input.Account.Firewall.PublishInternet", "false"), ($"Input.SubnetParents[{child.Id}]", network.Id),
+            ($"Input.SubnetSubscriptions[{child.Id}]", subscription), ("Input.AddSubnets", child.Id),
+            ($"Input.SubnetVersions[{child.Id}]", network.Version)
+        };
+        var links = Db.Set<StorageSubnetRule>().AsNoTracking().Where(rule => rule.AccountId == account.Id);
+        await Grant(await Iam.Scope(network.Id), user, "Network Contributor");
+        using var noWrite = await Post(account.Route, fields);
+        Assert.Equal(HttpStatusCode.Forbidden, noWrite.StatusCode);
+        Assert.Empty(await links.ToListAsync());
+        var networkScope = await Iam.Scope(network.Id);
+        var networkGrant = Assert.Single(await Iam.Direct(networkScope));
+        await Iam.Remove(network.Id, networkScope.ArmId, new Dictionary<Guid, Guid> { [networkGrant.Id] = networkGrant.Version });
+        await Grant(await Iam.Scope(network.Id), user, "Reader");
+        await Grant(group, user, "Contributor");
+        using var denied = await Post(account.Route, fields);
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        Assert.Empty(await links.ToListAsync());
+        Assert.Equal(account.Version, await Db.Set<StorageAccount>().AsNoTracking()
+            .Where(a => a.Id == account.Id).Select(a => a.Version).SingleAsync());
+
+        // Reader supplies discovery. This role grants service endpoint join without subnet write.
+        await Grant(networkScope, user, "Storage Account Contributor");
+        foreach (var index in new[] { fields.Length - 4, fields.Length - 3 })
+        {
+            var mismatch = fields.ToArray();
+            mismatch[index] = (fields[index].Key, Guid.NewGuid());
+            using var wrongParent = await Post(account.Route, mismatch);
+            Assert.Equal(HttpStatusCode.BadRequest, wrongParent.StatusCode);
+            Assert.Empty(await links.ToListAsync());
+        }
+        var forged = Guid.NewGuid();
+        foreach (var (id, version) in new[] { (forged, network.Version), (child.Id, Guid.NewGuid()) })
+        {
+            using var invalid = await Post(account.Route,
+                [.. fields[..^2], ("Input.AddSubnets", id), ($"Input.SubnetVersions[{id}]", version)]);
+            Assert.NotEqual(HttpStatusCode.Redirect, invalid.StatusCode);
+            Assert.NotEqual(HttpStatusCode.InternalServerError, invalid.StatusCode);
+            Assert.Empty(await links.ToListAsync());
+        }
+        Assert.Equal(network.Version, await Db.Set<NetworkResource>().AsNoTracking()
+            .Where(n => n.Id == network.Id).Select(n => n.Version).SingleAsync());
+        Assert.Equal(account.Version, await Db.Set<StorageAccount>().AsNoTracking()
+            .Where(a => a.Id == account.Id).Select(a => a.Version).SingleAsync());
+        using var allowed = await Post(account.Route, fields);
+        Assert.Equal(HttpStatusCode.Redirect, allowed.StatusCode);
+        Assert.Equal(child.Id, Assert.Single(await links.ToListAsync()).SubnetId);
+        Assert.Equal("Microsoft.Storage", await Db.Set<Subnet>().AsNoTracking()
+            .Where(s => s.Id == child.Id).Select(s => s.StorageEndpoint).SingleAsync());
+        using var replay = await Post(account.Route, fields);
+        Assert.NotEqual(HttpStatusCode.Redirect, replay.StatusCode);
+        Assert.Single(await links.ToListAsync());
+
+        var blade = account.Route + "?tab=Networking";
+        // Both direct grants allow discovery even without subscription metadata.
+        var readable = await browser.GetStringAsync(blade);
+        Assert.Contains(network.Name, readable);
+        Assert.DoesNotContain("RemoveRule", readable);
+        Assert.DoesNotContain(child.Id.ToString(), readable);
+        var grants = await Iam.Direct(networkScope);
+        Assert.Equal(2, grants.Count);
+        await Iam.Remove(network.Id, networkScope.ArmId, grants.ToDictionary(g => g.Id, g => g.Version));
+        var hidden = await browser.GetStringAsync(blade);
+        Assert.DoesNotContain("RemoveRule", hidden);
+        Assert.DoesNotContain(child.Id.ToString(), hidden);
+        Assert.DoesNotContain(network.Name, hidden);
+        Assert.DoesNotContain(network.Id.ToString(), hidden);
+        await Grant(networkScope, user, "Network Contributor");
+        await Grant(await Iam.Scope(subscription), user, "Reader");
+        var page = await browser.GetStringAsync(blade);
+        var match = Regex.Match(page, "name=\"RemoveRule\"[^>]*value=\"([^\"]+)\"");
+        Assert.True(match.Success);
+        var token = WebUtility.HtmlDecode(match.Groups[1].Value);
+        var current = await Db.Set<StorageAccount>().AsNoTracking().SingleAsync(a => a.Id == account.Id);
+        var removal = fields[..^4];
+        removal[2] = ("Input.Version", current.Version);
+        using var otherSession = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+            { BaseAddress = browser.BaseAddress };
+        async Task<HttpResponseMessage> OtherSessionPost(string route, params (string Key, object Value)[] posted)
+        {
+            var html = await otherSession.GetStringAsync("/resource-groups/create");
+            var verification = Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"");
+            Assert.True(verification.Success);
+            var values = posted.ToDictionary(f => f.Key, f => f.Value.ToString()!);
+            values["__RequestVerificationToken"] = verification.Groups[1].Value;
+            return await otherSession.PostAsync(route, new FormUrlEncodedContent(values));
+        }
+        using var sameUser = await OtherSessionPost("/training-identity", ("user",user), ("operation","select"));
+        Assert.Equal(HttpStatusCode.Redirect, sameUser.StatusCode);
+        using var transferred = await OtherSessionPost(account.Route, [.. removal, ("RemoveRule", token)]);
+        Assert.Equal(HttpStatusCode.OK, transferred.StatusCode);
+        Assert.Single(await links.ToListAsync());
+        var successBefore = await Db.ManagementEvents.AsNoTracking().CountAsync(e => e.ResourceId == account.ArmId &&
+            e.Operation == "Microsoft.Storage/storageAccounts/write" && e.Status == "Succeeded");
+        var staleAccount = removal.ToArray();
+        staleAccount[2] = ("Input.Version", account.Version);
+        using var staleRemoval = await Post(account.Route, [.. staleAccount, ("RemoveRule", token)]);
+        Assert.Equal(HttpStatusCode.OK, staleRemoval.StatusCode);
+        Assert.Single(await links.ToListAsync());
+        using var corrupt = await Post(account.Route, [.. removal, ("RemoveRule", token + "!")]);
+        Assert.Equal(HttpStatusCode.OK, corrupt.StatusCode);
+        Assert.Single(await links.ToListAsync());
+
+        (string Key, object Value)[] forgedPerformance = [.. removal, ("Input.Account.Performance", "Unsupported")];
+        using var hiddenChange = await Post(account.Route, forgedPerformance);
+        Assert.Equal(HttpStatusCode.OK, hiddenChange.StatusCode);
+        Assert.Equal(current.Version, (await Db.Set<StorageAccount>().AsNoTracking().SingleAsync(a => a.Id == account.Id)).Version);
+        var assignment = Assert.Single(await Iam.Direct(group));
+        await Iam.Remove(group.Id, group.ArmId, new Dictionary<Guid, Guid> { [assignment.Id] = assignment.Version });
+        using var revoked = await Post(account.Route, [.. removal, ("RemoveRule", token)]);
+        Assert.Equal(HttpStatusCode.Forbidden, revoked.StatusCode);
+        Assert.Single(await links.ToListAsync());
+        await Grant(group, user, "Contributor");
+        var second = await Service<DirectoryService>().Save(new(){ LocalName="alternate104", DisplayName="alternate104",
+            Domain="azurescopelab.onmicrosoft.com" });
+        await Grant(group, second.Id, "Contributor");
+        await Grant(await Iam.Scope(subscription), second.Id, "Reader");
+        using var switched = await OtherSessionPost("/training-identity", ("user", second.Id), ("operation", "select"));
+        Assert.Equal(HttpStatusCode.Redirect, switched.StatusCode);
+        using var wrongIdentity = await OtherSessionPost(account.Route, [.. removal, ("RemoveRule", token)]);
+        Assert.Equal(HttpStatusCode.OK, wrongIdentity.StatusCode);
+        Assert.Single(await links.ToListAsync());
+        var inherited = await otherSession.GetStringAsync(blade);
+        Assert.Contains("RemoveRule", inherited);
+        Assert.Contains(network.Name, inherited);
+        var subScope = await Iam.Scope(subscription);
+        var alternateReader = Assert.Single(await Iam.Direct(subScope), g => g.PrincipalId == second.Id);
+        await Iam.Remove(subscription, subScope.ArmId,
+            new Dictionary<Guid, Guid> { [alternateReader.Id] = alternateReader.Version });
+        var restricted = await otherSession.GetStringAsync(blade);
+        Assert.DoesNotContain("RemoveRule", restricted);
+        Assert.DoesNotContain(network.Name, restricted);
+        Assert.DoesNotContain(child.Id.ToString(), restricted);
+        var direct = await Iam.Direct(networkScope);
+        await Iam.Remove(network.Id, networkScope.ArmId, direct.ToDictionary(g => g.Id, g => g.Version));
+        // Subscription Reader still permits discovery. Withdraw it too before testing loss of read.
+        var reader = Assert.Single(await Iam.Direct(subScope), g => g.PrincipalId == user);
+        await Iam.Remove(subscription, subScope.ArmId, new Dictionary<Guid, Guid> { [reader.Id] = reader.Version });
+        using var lostRead = await Post(account.Route, [.. removal, ("RemoveRule", token)]);
+        Assert.Equal(HttpStatusCode.OK, lostRead.StatusCode);
+        Assert.DoesNotContain(child.Id.ToString(), await lostRead.Content.ReadAsStringAsync());
+        Assert.Single(await links.ToListAsync());
+        await Grant(networkScope, user, "Network Contributor");
+        await Grant(subScope, user, "Reader");
+        using var removed = await Post(account.Route, [.. removal, ("RemoveRule", token)]);
+        Assert.Equal(HttpStatusCode.Redirect, removed.StatusCode);
+        Assert.Empty(await links.ToListAsync());
+        using var repeated = await Post(account.Route, [.. removal, ("RemoveRule", token)]);
+        Assert.NotEqual(HttpStatusCode.Redirect, repeated.StatusCode);
+        var successful = await Db.ManagementEvents.AsNoTracking().Where(e => e.ResourceId == account.ArmId &&
+            e.Operation == "Microsoft.Storage/storageAccounts/write" && e.Status == "Succeeded").ToListAsync();
+        Assert.Equal(successBefore + 1, successful.Count);
+        Assert.Equal(2, successful.Count(e => e.Caller.Contains(user.ToString(), StringComparison.OrdinalIgnoreCase)));
+        Assert.Equal(successful.Count, successful.Select(e => e.CorrelationId).Distinct().Count());
+        Assert.Empty(await links.ToListAsync());
+    }
+
+    [Fact]
+    public async Task MissingCommandMappingCannotProduceAnAtomicGrant()
+    {
+        var (_, group) = await Setup("missingcommand");
+        var operation = ApplicationOperations.Primary("Compute", "Unregistered");
+        Assert.Null(operation);
+        var plan = await Service<IAuthorizationRequirementResolver>().Resolve(
+            group.Subscription.TenantId, new(Workflow.Atomic, group.Id, operation));
+        Assert.NotNull(plan.Invalid);
+        Assert.Empty(plan.Requirements);
+    }
+
+    [Fact]
+    public async Task OnlyReadableNetworksReachTheSecondInventoryPage()
+    {
+        var (user, group) = await Setup("pagedreader");
+        var sibling = await Service<ResourceGroups>().Create(new(group.Subscription.Id, "rg-paged-hidden", "eastus", []));
+        await Grant(group, user, "Reader");
+        var networks = Service<Networks>();
+        for (var i = 0; i < 52; i++)
+        {
+            var parent = i % 2 == 0 ? group.Id : sibling.GroupId!.Value;
+            await networks.Create(new(false, group.Subscription.Id, parent, $"nsg-paged-{i:D2}", "eastus", "", [], []));
+        }
+        var html = await browser.GetStringAsync("/services/all-resources");
+        Assert.Contains("data-page-size=\"25\"", html);
+        var rows = Regex.Matches(html, "<tr data-resource-row[^>]*>").Select(m => m.Value).ToArray();
+        Assert.Equal(26, rows.Length);
+        for (var i = 0; i < rows.Length; i++)
+            Assert.Contains($"nsg-paged-{2*i:D2}", rows[i]);
+        Assert.DoesNotContain("rg-paged-hidden", html);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InvalidatedNetworkAdministratorCannotSubmitOutstandingCreate(bool deleted)
+    {
+        var (user, group) = await Setup(deleted ? "deletedadmin" : "disabledadmin");
+        await Grant(group, user, "Network Contributor");
+        var token = await Token();
+        var person = await Db.Set<AzureScope.Core.Identity.DirectoryUser>().SingleAsync(u => u.Id == user);
+        if (deleted) person.DeletedUtc = DateTime.UtcNow;
+        else person.Enabled = false;
+        person.Version = Guid.NewGuid();
+        await Db.SaveChangesAsync();
+
+        using var response = await browser.PostAsync("/network/create/nsg", new FormUrlEncodedContent(
+            new Dictionary<string,string> {
+                ["__RequestVerificationToken"] = token, ["action"] = "Create",
+                ["Name"] = "nsg-invalidated", ["Location"] = "eastus",
+                ["GroupId"] = group.Id.ToString(), ["SubscriptionId"] = group.Subscription.Id.ToString()
+            }));
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("Recovery required", await browser.GetStringAsync("/"));
+        Assert.False(await Db.Set<NetworkResource>().AnyAsync(n => n.GroupId == group.Id));
+    }
+
+    [Theory]
+    [InlineData("Reader")]
+    [InlineData("Owner")]
+    [InlineData("Contributor")]
+    public async Task AzureRolesCannotDeleteDirectoryUsers(string role)
+    {
+        var (user, group) = await Setup("directory" + role.ToLowerInvariant());
+        await Grant(await Iam.Scope(group.Subscription.Id), user, role);
+        using var membership = await Post("/entra/groups", ("operation", "Remove members"), ("id", user));
+        Assert.Equal(HttpStatusCode.Forbidden, membership.StatusCode);
+        Assert.Contains("Training Operator required", await membership.Content.ReadAsStringAsync());
+        using var result = await Post("/entra/users", ("operation", "Delete user"), ("id", user));
+        Assert.Equal(HttpStatusCode.Forbidden, result.StatusCode);
+        Assert.Contains("Training Operator required", await result.Content.ReadAsStringAsync());
+    }
+
+    [Theory]
+    [InlineData("subscription")]
+    [InlineData("group")]
+    [InlineData("resource")]
+    [InlineData("none")]
+    public async Task ReaderInventoryFollowsScope(string level)
+    {
+        var (user, group) = await Setup("inventory" + level);
+        var other = new Subscription { TenantId = group.Subscription.TenantId, Name = "Other " + level,
+            TrainingKey = "other-" + level };
+        Db.Add(other);
+        await Db.SaveChangesAsync();
+        var groups = Service<ResourceGroups>();
+        var sibling = await groups.Create(new(group.Subscription.Id, "rg-sibling-" + level, "eastus", []));
+        var foreign = await groups.Create(new(other.Id, "rg-foreign-" + level, "eastus", []));
+        var networks = Service<Networks>();
+        var ids = new[] { group.Id, group.Id, sibling.GroupId!.Value, foreign.GroupId!.Value };
+        var expected = level switch { "subscription" => 3, "group" => 2, "resource" => 1, _ => 0 };
+        var items = new List<NetworkResource>();
+        for (var i = 0; i < ids.Length; i++)
+        {
+            var item = await networks.Create(new(false, i == 3 ? other.Id : group.Subscription.Id,
+                ids[i], $"nsg-{level}-{i}", "eastus", "", [], []));
+            items.Add(await Db.Set<NetworkResource>().AsNoTracking().SingleAsync(n => n.Id == item.Id));
+        }
+        if (level != "none")
+        {
+            var target = level switch
+            {
+                "subscription" => group.Subscription.Id,
+                "group" => group.Id,
+                _ => items[0].Id
+            };
+            await Grant(await Iam.Scope(target), user, "Reader");
+        }
+        var html = await browser.GetStringAsync("/services/all-resources");
+        for (var i = 0; i < items.Count; i++)
+        {
+            Assert.Equal(i < expected, html.Contains(items[i].Name));
+            using var detail = await browser.GetAsync((await Iam.Scope(items[i].Id)).Route);
+            Assert.Equal(i < expected ? HttpStatusCode.OK : HttpStatusCode.NotFound, detail.StatusCode);
+            if (i >= expected) Assert.DoesNotContain(items[i].Name, await detail.Content.ReadAsStringAsync());
+        }
+    }
+
+    [Fact]
+    public async Task SubscriptionContributorCannotCreateAcrossSubscriptions()
+    {
+        var (user, group) = await Setup("foreignwrite");
+        var other = new Subscription { TenantId = group.Subscription.TenantId, Name = "Separate lab",
+            TrainingKey = "foreignwrite" };
+        Db.Add(other);
+        await Db.SaveChangesAsync();
+        var foreign = await Service<ResourceGroups>().Create(new(other.Id, "rg-foreignwrite", "eastus", []));
+        await Grant(await Iam.Scope(group.Subscription.Id), user, "Network Contributor");
+        var before = await Db.Deployments.CountAsync();
+        using var denied = await Post("/network/create/nsg", ("Name", "nsg-foreignwrite"),
+            ("GroupId", foreign.GroupId!.Value), ("SubscriptionId", other.Id), ("Location", "eastus"), ("action", "Create"));
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        Assert.Contains("AuthorizationFailed", await denied.Content.ReadAsStringAsync());
+        Assert.False(await Db.Set<NetworkResource>().AnyAsync(n => n.GroupId == foreign.GroupId));
+        Assert.Equal(before, await Db.Deployments.CountAsync());
+        using var allowed = await Post("/network/create/nsg", ("Name", "nsg-localwrite"),
+            ("GroupId", group.Id), ("SubscriptionId", group.Subscription.Id), ("Location", "eastus"), ("action", "Create"));
+        Assert.Equal(HttpStatusCode.Redirect, allowed.StatusCode);
+        Assert.True(await Db.Set<NetworkResource>().AnyAsync(n => n.GroupId == group.Id && n.Name == "nsg-localwrite"));
+    }
+
+    [Fact]
+    public async Task NetworkCreationReviewDoesNotSurviveRevocationAndFailureIsAudited()
+    {
+        var (user, group) = await Setup("networkreview");
+        await Grant(group,user,"Network Contributor");
+        var fields = new (string,object)[] { ("Name","nsg-before-revoke"), ("GroupId",group.Id),
+            ("Location","eastus"), ("SubscriptionId",group.Subscription.Id) };
+        using var review = await Post("/network/create/nsg", [..fields,("action","Review + create")]);
+        Assert.Contains("Validation passed", await review.Content.ReadAsStringAsync());
+        var assignment = Assert.Single(await Iam.Direct(group));
+        await Iam.Remove(group.Id,group.ArmId,new Dictionary<Guid,Guid>{{assignment.Id,assignment.Version}});
+        var deployments = await Db.Deployments.CountAsync();
+        for (int attempt=0; attempt<2; attempt++)
+        {
+            using var result = await Post("/network/create/nsg", [..fields,("action","Create")]);
+            Assert.Equal(HttpStatusCode.Forbidden,result.StatusCode);
+            Assert.Contains("AuthorizationFailed",await result.Content.ReadAsStringAsync());
+        }
+        Assert.False(await Db.Set<NetworkResource>().AnyAsync(n=>n.GroupId==group.Id));
+        Assert.Equal(deployments,await Db.Deployments.CountAsync());
+        Assert.Equal(2,await Db.ManagementEvents.CountAsync(e=>e.GroupName==group.Name && e.Status=="Failed" && e.Caller.Contains(user.ToString())));
+        await Grant(group,user,"Network Contributor");
+        using var allowed = await Post("/network/create/nsg", [..fields,("action","Create")]);
+        Assert.Equal(HttpStatusCode.Redirect,allowed.StatusCode);
+        Assert.True(await Db.Set<NetworkResource>().AnyAsync(n=>n.GroupId==group.Id));
+    }
+
+    [Fact]
+    public async Task VmResourceGrantControlsDiscoveryExecutionAndUnresolvedBranches()
+    {
+        var (user,group) = await Setup("vmexecution");
+        var network = await Service<Networks>().Create(new(true,group.Subscription.Id,group.Id,"vnet-vm","eastus",
+            "10.0.0.0/16",[new("training","10.0.1.0/24")],[]));
+        var input = new ComputeInput{Group=group.Id,Subscription=group.Subscription.Id,Subnet=network.Subnets[0].Id,Name="vm-evidence"};
+        var vm = await Service<ComputeService>().Create("virtual-machines",input);
+        var vmScope=await Iam.Scope(vm.Id);
+        var cs=Service<ComputeService>();
+        await cs.Apply(vm.Id,"Stop",new(){Version=vm.Version});
+        await Grant(vmScope,user,"Reader");
+        var body=await browser.GetStringAsync("/services/all-resources");
+        Assert.Contains("vm-evidence",body);
+        Assert.DoesNotContain("vm-evidence-OS",body);
+        Assert.DoesNotContain("vnet-vm",body);
+        Assert.Equal(HttpStatusCode.NotFound,(await browser.GetAsync(network.Route)).StatusCode);
+        var version = await Db.Set<VirtualMachine>().AsNoTracking().Where(v=>v.Id==vm.Id).Select(v=>v.Version).SingleAsync();
+        using var spoofed = await Post(vm.Route, ("action", "Start"), ("Input.Version", version),
+            ("user", Guid.NewGuid()), ("Mode", "TrainingOperator"), ("Caller", "Training Operator"));
+        Assert.Equal(HttpStatusCode.Forbidden, spoofed.StatusCode);
+        Assert.Contains("AuthorizationFailed", await spoofed.Content.ReadAsStringAsync());
+        Assert.Equal(version, await Db.Set<VirtualMachine>().AsNoTracking()
+            .Where(v => v.Id == vm.Id).Select(v => v.Version).SingleAsync());
+
+        var privileged = await Service<DirectoryService>().Save(new(){ LocalName="vmprivileged",
+            DisplayName="VM Privileged", Domain="azurescopelab.onmicrosoft.com" });
+        await Grant(group, privileged.Id, "Owner");
+        var deployments = await Db.Deployments.CountAsync();
+        var disks = await Db.Set<ManagedDisk>().Where(d => d.ParentId == vm.Id).Select(d => d.Id).ToListAsync();
+        Assert.NotEmpty(disks);
+        foreach (var action in new[] { "Start", "Restart", "Stop", "Delete" })
+        {
+            using var forged = await Post(vm.Route, ("action", action), ("Input.Version", version),
+                ("Input.Confirm", vm.Name), ("user", privileged.Id), ("Caller", privileged.Id));
+            Assert.Equal(HttpStatusCode.Forbidden, forged.StatusCode);
+            Assert.Contains("AuthorizationFailed", await forged.Content.ReadAsStringAsync());
+            var saved = await Db.Set<VirtualMachine>().AsNoTracking().SingleAsync(v => v.Id == vm.Id);
+            Assert.Equal(version, saved.Version);
+            Assert.Equal("Stopped (deallocated)", saved.Power);
+            Assert.Equal(deployments, await Db.Deployments.CountAsync());
+            Assert.Equal(disks.Order(), (await Db.Set<ManagedDisk>().Where(d => d.ParentId == vm.Id)
+                .Select(d => d.Id).ToListAsync()).Order());
+        }
+
+        using var denied = await Post(vm.Route,("action","Start"),("Input.Version",version));
+        Assert.Equal(HttpStatusCode.Forbidden,denied.StatusCode);
+        Assert.Contains("virtualMachines/start/action",await denied.Content.ReadAsStringAsync());
+        await Grant(vmScope,user,"Contributor");
+        using var allowed = await Post(vm.Route,("action","Start"),("Input.Version",version));
+        Assert.Equal(HttpStatusCode.Redirect,allowed.StatusCode);
+        var current = await Db.Set<VirtualMachine>().AsNoTracking().SingleAsync(v=>v.Id==vm.Id);
+        Assert.Equal("Running",current.Power);
+        Assert.True(await Db.ManagementEvents.AnyAsync(e=>e.ResourceId==vm.ArmId && e.Caller.Contains(user.ToString()) && e.Operation.EndsWith("start/action") && e.Status=="Succeeded"));
+        using var stale = await Post(vm.Route,("action","Stop"),("Input.Version",version));
+        Assert.Contains("Resource changed",await stale.Content.ReadAsStringAsync());
+        Assert.Equal(current.Version,await Db.Set<VirtualMachine>().AsNoTracking().Where(v=>v.Id==vm.Id).Select(v=>v.Version).SingleAsync());
+        await Grant(group,user,"Owner");
+        using var blocked = await Post(vm.Route,("action","Delete"),("Input.Confirm",vm.Name),("Input.Version",current.Version));
+        Assert.Equal(HttpStatusCode.Forbidden,blocked.StatusCode);
+        Assert.Contains("Simulation limitation",await blocked.Content.ReadAsStringAsync());
+        Assert.Equal(current.Version,await Db.Set<VirtualMachine>().AsNoTracking().Where(v=>v.Id==vm.Id).Select(v=>v.Version).SingleAsync());
+        using var unknown = await Post(vm.Route,("action","UndefinedCommand"),("Input.Version",current.Version));
+        Assert.Equal(HttpStatusCode.Forbidden,unknown.StatusCode);
+        Assert.True(await Db.Set<ManagedDisk>().AnyAsync(d=>d.ParentId==vm.Id));
+    }
+
+    [Fact]
+    public async Task LinkedPeeringRequiresBothNetworksAndPreservesVersionsOnDenial()
+    {
+        var (user,group) = await Setup("linkedexec");
+        var service = Service<Networks>();
+        var first = await service.Create(new(true,group.Subscription.Id,group.Id,"left","eastus","10.1.0.0/16",[new("s","10.1.0.0/24")],[]));
+        var second = await service.Create(new(true,group.Subscription.Id,group.Id,"right","eastus","10.2.0.0/16",[new("s","10.2.0.0/24")],[]));
+        await Grant(await Iam.Scope(first.Id),user,"Network Contributor");
+        var fields = new (string,object)[]{("action","Peer"),("Input.Target",second.Id),("Input.Version",first.Version),
+            ("Input.Name","to-right"),("Input.RemoteName","to-left")};
+        using var denied = await Post(first.Route,fields);
+        Assert.Contains("LinkedAuthorizationFailed",await denied.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Forbidden,denied.StatusCode);
+        var ids = new[]{first.Id,second.Id};
+        Assert.Equal(0,await Db.Set<Peering>().CountAsync(p=>ids.Contains(p.RemoteId)));
+        Assert.Equal(first.Version,await Db.Set<NetworkResource>().AsNoTracking().Where(n=>n.Id==first.Id).Select(n=>n.Version).SingleAsync());
+        Assert.Equal(second.Version,await Db.Set<NetworkResource>().AsNoTracking().Where(n=>n.Id==second.Id).Select(n=>n.Version).SingleAsync());
+        await Grant(await Iam.Scope(second.Id),user,"Network Contributor");
+        using var allowed = await Post(first.Route,fields);
+        Assert.Equal(HttpStatusCode.Redirect,allowed.StatusCode);
+        Assert.Equal(2,await Db.Set<Peering>().CountAsync(p=>ids.Contains(p.RemoteId)));
+    }
+
+    [Fact]
+    public async Task DynamicGroupCanDeleteWithUnreadChildrenAndStaleContentsAreRejected()
+    {
+        var (user, group) = await Setup("dynamicdelete");
+        var directory = Service<DirectoryService>();
+        var tenant = await directory.Tenant();
+        var dynamic = await Service<GroupService>().Create(new(){Name="Deletion lab",Membership="Dynamic User",
+            Rule="user.displayName -eq \"dynamicdelete\""},tenant.Version);
+        var definition = new PortalRole(new("Scoped cleanup","Group confirmation and deletion",[group.ArmId],
+            [new(["Microsoft.Resources/subscriptions/resourceGroups/read",ResourceGroups.DeleteOperation],[],[],[])]));
+        var role = await Iam.SaveRole(group.Id,definition.Export());
+        await Iam.Assign(group.Id,group.ArmId,role.Id,[dynamic.Id],null,false);
+        var groupUrl=group.Route+"?section=delete";
+        string Marker(string body) => Regex.Match(body,"name=\"marker\" value=\"([^\"]+)").Groups[1].Value;
+        var first = await browser.GetStringAsync(groupUrl);
+        var marker = Marker(first);
+        Assert.NotEmpty(marker);
+        await Service<Networks>().Create(new(false,group.Subscription.Id,group.Id,"restricted-child","eastus","",[],[]));
+        var refreshed = await browser.GetStringAsync(groupUrl);
+        Assert.DoesNotContain("restricted-child",refreshed);
+        Assert.NotEqual(marker,Marker(refreshed));
+        var url=group.Route+"?handler=Delete";
+        var version=group.Group!.Version;
+        using var unmapped = await Post(group.Route + "?handler=UnregisteredDelete",
+            ("Version", version), ("confirmation", group.Name), ("marker", Marker(refreshed)));
+        Assert.Equal(HttpStatusCode.Forbidden, unmapped.StatusCode);
+        Assert.Contains("Training Operator required", await unmapped.Content.ReadAsStringAsync());
+        Assert.True(await Db.Set<NetworkResource>().AnyAsync(n => n.GroupId == group.Id));
+
+        using var stale=await Post(url,("Version",version),("confirmation",group.Name),("marker",marker));
+        Assert.Contains("contents changed",await stale.Content.ReadAsStringAsync());
+        Assert.True(await Db.Set<NetworkResource>().AnyAsync(n=>n.GroupId==group.Id));
+        var revision=(await directory.Tenant()).Version;
+        await Service<GroupService>().Change(dynamic.Id,revision,"Rule",[],new(){Name=dynamic.Name,
+            Membership="Dynamic User",Rule="user.displayName -eq \"someone else\""});
+        Assert.Equal(HttpStatusCode.NotFound,(await browser.GetAsync(groupUrl)).StatusCode);
+        using var revoked=await Post(url,("Version",version),("confirmation",group.Name),("marker",Marker(refreshed)));
+        Assert.Equal(HttpStatusCode.NotFound,revoked.StatusCode);
+        await Iam.Assign(group.Id,group.ArmId,role.Id,[user],null,false);
+        using var deleted=await Post(url,("Version",version),("confirmation",group.Name),("marker",Marker(refreshed)));
+        Assert.Equal(HttpStatusCode.Redirect,deleted.StatusCode);
+        Assert.False(await Db.Set<NetworkResource>().AnyAsync(n=>n.GroupId==group.Id));
+    }
+
+    [Fact]
+    public async Task DefinitionManagementValidatesCallerScopesAndImmutableIds()
+    {
+        var (user,group)=await Setup("roleadmin");
+        var route="/custom-roles/"+group.Id;
+        var draft=new PortalRole(new("Local caretaker","Independent permission check",[group.ArmId],
+            [new(["Microsoft.Network/networkSecurityGroups/read"],[],[],[])]));
+        await Grant(group,user,"Reader");
+        using var denied=await Post(route,("operation","save"),("document",draft.Export()));
+        Assert.Equal(HttpStatusCode.Forbidden,denied.StatusCode);
+        await Grant(group,user,"User Access Administrator");
+        using var create=await Post(route,("operation","save"),("document",draft.Export()));
+        Assert.Equal(HttpStatusCode.OK,create.StatusCode);
+        var row=await Db.Set<CustomRole>().AsNoTracking().SingleAsync(r=>r.NameKey=="LOCAL CARETAKER");
+        var target=route+"/"+row.Id;
+        var expanded=new PortalRole(draft.Properties with {AssignableScopes=[group.ArmId,"/subscriptions/"+group.Subscription.Id]});
+        using var blocked=await Post(target,("operation","save"),("document",expanded.Export()),("version",row.Version));
+        Assert.Contains("Simulation limitation",await blocked.Content.ReadAsStringAsync());
+        Assert.Equal(row.Version,await Db.Set<CustomRole>().AsNoTracking().Where(r=>r.Id==row.Id).Select(r=>r.Version).SingleAsync());
+        using var immutable=await Post(route+"/"+Catalog.Roles[0].Id,("operation","save"),("document",draft.Export()),("version",row.Version));
+        Assert.Equal(HttpStatusCode.BadRequest,immutable.StatusCode);
+        var modified=new PortalRole(draft.Properties with {Description="Updated safely"});
+        using var edit=await Post(target,("operation","save"),("document",modified.Export()),("version",row.Version));
+        Assert.Equal(HttpStatusCode.OK,edit.StatusCode);
+        var updated=await Db.Set<CustomRole>().AsNoTracking().SingleAsync(r=>r.Id==row.Id);
+        Assert.Contains("Updated safely",updated.Json);
+        using var delete=await Post(target,("operation","delete"),("version",updated.Version));
+        Assert.Equal(HttpStatusCode.Redirect,delete.StatusCode);
+        Assert.False(await Db.Set<CustomRole>().AnyAsync(r=>r.Id==row.Id));
+    }
+
+    [Theory]
+    [InlineData("disks")]
+    [InlineData("availability-sets")]
+    [InlineData("public-ip-addresses")]
+    [InlineData("network-interfaces")]
+    public async Task CreateUpdateDeleteChecksTheActualResourceType(string service)
+    {
+        var (user,group)=await Setup("create"+service.Replace("-",""));
+        await Grant(group,user,"Contributor");
+        var vnet=await Service<Networks>().Create(new(true,group.Subscription.Id,group.Id,"local","eastus",
+            "10.8.0.0/16",[new("web","10.8.1.0/24")],[]));
+        var name="asset-"+service;
+        using var create=await Post("/compute/create/"+service,("Input.Subscription",group.Subscription.Id),("Input.Group",group.Id),
+            ("Input.Name",name),("Input.Subnet",vnet.Subnets[0].Id),("action","Create"));
+        Assert.Equal(HttpStatusCode.Redirect,create.StatusCode);
+        async Task<ComputeResource> Current() => await Db.Set<ComputeResource>().AsNoTracking().SingleAsync(r=>r.GroupId==group.Id && r.Name==name);
+        var item=await Current();
+        if (service=="disks")
+        {
+            using var expand=await Post(item.Route,("Input.Version",item.Version),("Input.GiB",160),("action","Expand"));
+            Assert.Equal(HttpStatusCode.Redirect,expand.StatusCode);
+            Assert.Equal(160,((ManagedDisk)await Current()).GiB);
+        }
+        if (service=="network-interfaces")
+        {
+            var security=await Service<Networks>().Create(new(false,group.Subscription.Id,group.Id,"nsg-local","eastus","",[],[]));
+            using var join=await Post(item.Route,("Input.Version",item.Version),("Input.Nsg",security.Id),("action","Security"));
+            Assert.Equal(HttpStatusCode.Redirect,join.StatusCode);
+            Assert.Equal(security.Id,((Nic)await Current()).NsgId);
+            var grant=Assert.Single(await Iam.Direct(group));
+            await Iam.Remove(group.Id,group.ArmId,new Dictionary<Guid,Guid>{{grant.Id,grant.Version}});
+            var before=(Nic)await Current();
+            using var deny=await Post(item.Route,("Input.Version",before.Version),("action","Ip"),("Input.Subnet",before.SubnetId),
+                ("Input.Static",true),("Input.Address","10.8.1.23"));
+            Assert.Equal(HttpStatusCode.Forbidden,deny.StatusCode);
+            var after=(Nic)await Current();
+            Assert.Equal((before.Version,before.PrivateIp,before.NsgId),(after.Version,after.PrivateIp,after.NsgId));
+            await Grant(group,user,"Contributor");
+        }
+        item=await Current();
+        using var delete=await Post(item.Route,("Input.Version",item.Version),("action","Delete"),("Input.Confirm",name));
+        Assert.Equal(HttpStatusCode.Redirect,delete.StatusCode);
+        Assert.False(await Db.Set<ComputeResource>().AnyAsync(r=>r.Id==item.Id));
+    }
+
+    [Fact]
+    public async Task MissingRoleDefinitionIsIndeterminateAndCannotExecute()
+    {
+        var (user,group)=await Setup("unresolvedgrant");
+        await Grant(group,user,"Contributor");
+        Db.Set<RoleAssignment>().Add(new(){TenantId=group.Subscription.TenantId,SubscriptionId=group.Subscription.Id,
+            GroupId=group.Id,Scope=group.ArmId,ScopeType=group.Type,RoleId=Guid.NewGuid(),PrincipalId=user,PrincipalType="User"});
+        await Db.SaveChangesAsync();
+        using var result=await Post("/network/create/nsg",("Name","blocked"),("GroupId",group.Id),
+            ("SubscriptionId",group.Subscription.Id),("Location","eastus"),("action","Create"));
+        Assert.Equal(HttpStatusCode.Forbidden,result.StatusCode);
+        Assert.Contains("Simulation limitation",await result.Content.ReadAsStringAsync());
+        Assert.False(await Db.Set<NetworkResource>().AnyAsync(n=>n.GroupId==group.Id));
+    }
+
+    [Fact]
+    public async Task ChildRuleGrantCannotDeleteParentOrWriteAnUnrelatedSubnet()
+    {
+        var (user,group)=await Setup("ruletarget");
+        var networks=Service<Networks>();
+        var sg=await networks.Create(new(false,group.Subscription.Id,group.Id,"security","eastus","",[],[]));
+        var vnet=await networks.Create(new(true,group.Subscription.Id,group.Id,"vnet","eastus","10.4.0.0/16",[new("web","10.4.1.0/24")],[]));
+        await Grant(group,user,"Reader");
+        var rule=new (string,object)[]{("action","Rule"),("Source","Any"),("Destination","Any"),("Input.Version",sg.Version),
+            ("Input.Rule.Name","AllowWeb"),("Input.Rule.Priority",250),("Input.Rule.DestinationPorts","443")};
+        using var reader=await Post(sg.Route,rule);
+        Assert.Equal(HttpStatusCode.Forbidden,reader.StatusCode);
+        var draft=new PortalRole(new("Rule editor","Single NSG child action",[group.ArmId],
+            [new(["Microsoft.Network/networkSecurityGroups/securityRules/write"],[],[],[])]));
+        var definition=await Iam.SaveRole(group.Id,draft.Export());
+        await Iam.Assign(sg.Id,sg.ArmId,definition.Id,[user],null,false);
+        using var allowed=await Post(sg.Route,rule);
+        Assert.Equal(HttpStatusCode.Redirect,allowed.StatusCode);
+        Assert.True(await Db.Set<SecurityRule>().AnyAsync(r=>r.ParentId==sg.Id && r.Name=="AllowWeb"));
+        using var parent=await Post(sg.Route,("action","Delete"),("Input.Confirm",sg.Name),("Input.Version",sg.Version));
+        Assert.Equal(HttpStatusCode.Forbidden,parent.StatusCode);
+        using var subnet=await Post(vnet.Route,("action","Subnet"),("Input.Version",vnet.Version),
+            ("Input.Child",vnet.Subnets[0].Id),("Input.Prefix","10.4.1.0/25"));
+        Assert.Equal(HttpStatusCode.Forbidden,subnet.StatusCode);
+        Assert.Equal("10.4.1.0/24",await Db.Set<Subnet>().AsNoTracking().Where(s=>s.Id==vnet.Subnets[0].Id).Select(s=>s.Prefix).SingleAsync());
+        var before=await Db.Deployments.CountAsync();
+        using var forged=await Post("/compute/create/virtual-machines",("action","Create"),("Input.Group",group.Id),
+            ("Input.Subscription",Guid.NewGuid()),("Input.Name","unexpected"),("Input.Subnet",vnet.Subnets[0].Id));
+        Assert.Equal(HttpStatusCode.BadRequest,forged.StatusCode);
+        Assert.False(await Db.Set<VirtualMachine>().AnyAsync(r=>r.GroupId==group.Id));
+        Assert.Equal(before,await Db.Deployments.CountAsync());
+    }
+}

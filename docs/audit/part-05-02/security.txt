@@ -1,0 +1,3 @@
+PASS documented command localhost:5100
+PASS guardrails
+PASS fictional extra field absent from response, current database dump and server logs; no console or outbound errors

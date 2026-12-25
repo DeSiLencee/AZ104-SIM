@@ -1,0 +1,46 @@
+@model bool
+@inject IamService RolesService
+@inject PortalInventory Inventory
+@{
+    var context=(AzureScope.Core.Management.AssignmentScope)ViewData["IamScope"]!;
+    var canManage=!Model && context.Kind is ("Subscription" or "Group") && await Inventory.Can(context.Id, IamService.DefinitionWrite);
+    var definitions=(await RolesService.Definitions()).Where(x=>Model?x.Available(context.ArmId):x.Visible(context)).ToList();
+}
+<p>Curated Azure built-in roles · @Catalog.Version</p>
+@if(Model){
+<nav class="iam-tabs"><button type="button" data-family="job" aria-current="page">Job function roles</button>
+<button type="button" data-family="privileged">Privileged administrator roles</button></nav>
+}
+<div class="iam-filters">
+<input type="search" id="role-search" placeholder="Search by role name, description, or ID"/>
+<label>Type <select id="role-type"><option value="">All</option><option>BuiltInRole</option><option>CustomRole</option></select></label>
+<label>Category <select id="category"><option value="">All</option>
+@foreach(var category in definitions.Select(x=>x.Category).Distinct().Order()){<option>@category</option>}</select></label>
+</div>
+<div class="iam-scroll"><table id="role-list"><thead><tr>
+@foreach(var title in new[]{"Name","Description","Type","Category"}){<th><button type="button" data-sort>@title</button></th>}<th>Details</th></tr></thead>
+<tbody>
+@foreach(var role in definitions){
+<tr data-key="@role.Id" data-family-name="@(role.Privileged?"privileged":"job")" data-name="@role.Name" data-condition="@(role.Delegation?"delegate":role.StorageCondition?"storage":"")">
+<td>@if(Model){<label><input type="radio" name="role" value="@role.Id"/> @role.Name</label>}else{@role.Name}</td>
+<td>@role.Description</td><td>@(role.Custom?"CustomRole":"BuiltInRole")</td><td>@role.Category</td>
+<td><button type="button" class="iam-link" data-detail="@role.Id">View</button>
+@if(canManage){
+<details class="role-menu"><summary aria-label="More actions for @role.Name">···</summary>
+@if(role.Custom){
+<button type="button" data-delete-role="@role.Id" data-version="@role.Version">Delete</button>
+<a href="/custom-roles/@context.Id/@role.Id">Edit</a>
+}
+<a href="/custom-roles/@context.Id?clone=@role.Id">Clone</a></details>
+}
+</td></tr>
+}
+</tbody></table></div>
+<p id="no-roles" hidden>No matching roles in this catalog.</p>
+
+<div class="iam-filters"><button type="button" id="role-prev">Previous</button><span id="role-page"></span><button type="button" id="role-next">Next</button></div>
+@if(canManage){
+<dialog id="delete-role"><h2>Delete custom role</h2><form method="post" asp-antiforgery="true" action="/custom-roles/@context.Id">
+<p></p><input type="hidden" name="version"/><button class="primary" name="operation" value="delete">Yes</button>
+<button type="button" data-close-iam>No</button></form></dialog>
+}

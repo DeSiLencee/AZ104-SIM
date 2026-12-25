@@ -1,0 +1,37 @@
+@model string
+@using AzureScope.Simulation.Identity
+@inject ICurrentIdentityContext Identity
+@{
+    var account = Identity.Current;
+    var returnTo = Model ?? (Context.Request.Path + Context.Request.QueryString);
+}
+<div class="training-account" data-identity-mode="@account.Mode">
+<p><strong>@account.Name</strong><br/>@account.Directory</p>
+@if (account.User != null){<p class="training-upn">@account.User.Upn · @account.User.UserType</p>}
+@if (account.Mode == IdentityMode.Preview)
+{
+    <p>Azure RBAC controls supported resource operations. Directory administration requires Training Operator.</p>
+}
+else if (account.Mode == IdentityMode.RecoveryRequired)
+{
+    <p role="status">Recovery required · @(account.State switch {
+        AccountState.Deleted => "This user was deleted.",
+        AccountState.Disabled => "This user is disabled.",
+        AccountState.Missing => "This user is unavailable.",
+        AccountState.InvitationPending => "This guest has not accepted the invitation.",
+        _ => "This training session expired or is unavailable."
+    })</p>
+}
+else {<p>Local setup and recovery mode</p>}
+@if (account.Mode != IdentityMode.RecoveryRequired)
+{
+    <a asp-page="/TrainingIdentity" asp-route-returnTo="@returnTo">Switch simulated identity</a>
+}
+@if (account.Mode != IdentityMode.TrainingOperator)
+{
+    <form method="post" action="/training-identity" asp-antiforgery="true">
+        <input type="hidden" name="returnTo" value="@returnTo"/>
+        <button name="operation" value="recover">Return to Training Operator</button>
+    </form>
+}
+</div>

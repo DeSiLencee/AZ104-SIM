@@ -1,0 +1,15 @@
+@page "/services/subscriptions"
+@model AzureScope.Web.Pages.SubscriptionsModel
+@{
+    ViewData["Title"] = "Subscriptions";
+}
+<h1 class="icon-title"><svg aria-hidden="true"><use href="/icons/portal.svg#svc-subscriptions"/></svg>Subscriptions</h1>
+<p>These subscriptions are local training records in AzureScope Training Directory.</p>
+<partial name="_ResourceList" model="Model.List" />
+@inject PortalInventory Inventory
+@if (Inventory.Operator) {
+<form method="post" class="command-bar">
+    <button type="submit" asp-page-handler="AddSecondary">Add secondary training subscription</button>
+    <span>Simulator only — no Azure billing or subscription purchase.</span>
+</form>
+}

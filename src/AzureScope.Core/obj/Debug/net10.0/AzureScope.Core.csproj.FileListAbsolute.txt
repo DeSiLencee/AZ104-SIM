@@ -1,0 +1,11 @@
+/Users/silence/Projects/AzureScope/src/AzureScope.Core/bin/Debug/net10.0/AzureScope.Core.deps.json
+/Users/silence/Projects/AzureScope/src/AzureScope.Core/bin/Debug/net10.0/AzureScope.Core.dll
+/Users/silence/Projects/AzureScope/src/AzureScope.Core/bin/Debug/net10.0/AzureScope.Core.pdb
+/Users/silence/Projects/AzureScope/src/AzureScope.Core/obj/Debug/net10.0/AzureScope.Core.GeneratedMSBuildEditorConfig.editorconfig
+/Users/silence/Projects/AzureScope/src/AzureScope.Core/obj/Debug/net10.0/AzureScope.Core.AssemblyInfoInputs.cache
+/Users/silence/Projects/AzureScope/src/AzureScope.Core/obj/Debug/net10.0/AzureScope.Core.AssemblyInfo.cs
+/Users/silence/Projects/AzureScope/src/AzureScope.Core/obj/Debug/net10.0/AzureScope.Core.csproj.CoreCompileInputs.cache
+/Users/silence/Projects/AzureScope/src/AzureScope.Core/obj/Debug/net10.0/AzureScope.Core.dll
+/Users/silence/Projects/AzureScope/src/AzureScope.Core/obj/Debug/net10.0/refint/AzureScope.Core.dll
+/Users/silence/Projects/AzureScope/src/AzureScope.Core/obj/Debug/net10.0/AzureScope.Core.pdb
+/Users/silence/Projects/AzureScope/src/AzureScope.Core/obj/Debug/net10.0/ref/AzureScope.Core.dll

@@ -1,0 +1,14 @@
+fail: Microsoft.AspNetCore.Diagnostics.ExceptionHandlerMiddleware[1]
+      An unhandled exception has occurred while executing the request.
+      System.InvalidOperationException: The association between entity types 'NetworkResource' and 'Peering' has been severed, but the relationship is either marked as required or is implicitly required because the foreign key is not nullable. If the dependent/child entity should be deleted when a required relationship is severed, configure the relationship to use cascade deletes. Consider using 'DbContextOptionsBuilder.EnableSensitiveDataLogging' to see the key values.
+         at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.InternalEntityEntry.HandleConceptualNulls(Boolean sensitiveLoggingEnabled, Boolean force, Boolean isCascadeDelete)
+         at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.CascadeDelete(InternalEntityEntry entry, Boolean force, IEnumerable`1 foreignKeys)
+         at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.InternalEntityEntry.OnStateChanged(EntityState oldState)
+         at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.InternalEntryBase.SetEntityState(EntityState oldState, EntityState newState, Boolean acceptChanges, Boolean modifyProperties)
+         at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.InternalEntityEntry.SetEntityState(EntityState entityState, Boolean acceptChanges, Boolean modifyProperties, Nullable`1 forceStateWhenUnknownKey, Nullable`1 fallbackState)
+         at Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry.set_State(EntityState value)
+         at Microsoft.EntityFrameworkCore.DbContext.Remove[TEntity](TEntity entity)
+         at AzureScope.Infrastructure.NetworkStore.Remove(NetworkResource resource) in /private/tmp/as51221/src/AzureScope.Infrastructure/NetworkStore.cs:line 49
+         at AzureScope.Simulation.Networking.Networks.DeleteGroup(Guid id, Guid version, String confirmation, Guid[] versions) in /private/tmp/as51221/src/AzureScope.Simulation/Networks.cs:line 172
+         at AzureScope.Web.Pages.GroupDetailModel.OnPostDeleteAsync(Guid id, String confirmation, Guid[] versions) in /private/tmp/as51221/src/AzureScope.Web/Pages/GroupDetail.cshtml.cs:line 48
+         at Microsoft.AspNetCore.Mvc.RazorPages.Infrastructure.ExecutorFactory.GenericTaskHandlerMethod.Convert[T](Object taskAsObject)

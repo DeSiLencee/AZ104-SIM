@@ -1,0 +1,143 @@
+@model CreateComputeModel
+@inject PortalInventory ReviewInventory
+@{
+    var p = Model.Input;
+    var a = p.Account;
+    var step = Model.Step;
+    var i = Array.IndexOf(Model.Steps, step);
+    var tags = (Model.Tags, step == "Tags");
+    var profiles = StoragePolicy.Profiles.Select(profile => new
+    {
+        profile.Performance, profile.Kind, profile.Redundancies, profile.Label, profile.Lake, profile.Tiers, profile.BlobPolicy,
+        Flat = StoragePolicy.Capabilities(profile, false),
+        Hierarchical = StoragePolicy.Capabilities(profile, true)
+    });
+    var review = step == "Review + create";
+}
+<h1>Create a storage account</h1>
+<form asp-page="/CreateCompute" asp-route-kind="storage-accounts" method="post" class="wizard" id="account-create" data-profiles="@System.Text.Json.JsonSerializer.Serialize(profiles)"
+      data-geo="@string.Join(",", StoragePolicy.Geographic)" data-nfs="@string.Join(",", StoragePolicy.NfsRedundancies)" novalidate>
+<nav class="wizard-steps" aria-label="Creation steps">
+@foreach(var title in Model.Steps){
+    <button name="action" value="@title" aria-current="@(step == title ? "step" : null)">@title</button>
+}
+</nav>
+<div class="wizard-content compute">
+@if(Model.Error != null){
+    <p class="availability validation-error" role="alert">@Model.Error <button name="action" value="Basics">Return to Basics</button></p>
+}
+<section hidden="@(step != "Basics")">
+<p>Azure Storage provides durable storage for blobs, files, queues and tables. This offline lab records configuration only.</p>
+<h2>Project details</h2>
+<label>Subscription *<select asp-for="Input.Subscription">
+@foreach(var s in Model.Subscriptions){<option value="@s.Id">@s.Name</option>}
+</select></label>
+<label>Resource group *<select asp-for="Input.Group" data-parent="Input_Subscription">
+<option value="@Guid.Empty">Select a resource group</option>
+@foreach(var g in Model.Groups){<option data-owner="@g.SubscriptionId" value="@g.Id">@g.Name</option>}
+</select></label>
+<a href="/resource-groups/create" target="_blank" rel="noopener">Create new</a> · Refresh Basics after creation
+<h2>Instance details</h2>
+<label>Storage account name *<input asp-for="Input.Name" autocomplete="off" minlength="3" maxlength="24" pattern="[a-z0-9]{3,24}" placeholder="3–24 lowercase letters and digits"/></label>
+<p id="name-help" class="muted">Availability is checked only in this simulator at review.</p>
+<label>Region *<select asp-for="Input.Location"><option value="eastus">East US</option><option value="westeurope">West Europe</option></select></label>
+<label>Preferred storage type *<select asp-for="Input.Account.Preference">
+<option value="Blobs">Blob storage or Azure Data Lake Storage Gen2</option><option value="Files">Azure Files</option><option>Tables</option><option>Queues</option>
+</select></label>
+<label>Performance *<select asp-for="Input.Account.Performance"><option>Standard</option><option>Premium</option></select></label>
+<label id="premium-kind">Premium account type<select asp-for="Input.Account.Kind">
+@foreach(var profile in StoragePolicy.Profiles.Where(x => x.Performance == "Premium")){
+    <option value="@profile.Kind">@profile.Label</option>
+}
+</select></label>
+<label>Redundancy *<select asp-for="Input.Account.Redundancy">
+<option value="LRS">Locally-redundant storage (LRS)</option>
+<option value="ZRS">Zone-redundant storage (ZRS)</option>
+<option value="GRS">Geo-redundant storage (GRS)</option>
+<option value="GZRS">Geo-zone-redundant storage (GZRS)</option>
+</select></label>
+<p id="profile-change" role="status"></p>
+<label id="secondary"><input asp-for="Input.Account.ReadAccess"/> Make read access to data available in the event of regional unavailability</label>
+<p class="muted">LRS uses one site. ZRS spans zones. Geo options add another region. The offline catalog models no physical replicas.</p>
+</section>
+<section hidden="@(step != "Advanced")">
+<div id="lake">
+<h2>Data Lake Storage</h2>
+<label><input asp-for="Input.Account.Hns"/> Enable hierarchical namespace</label>
+<p>Hierarchical namespace cannot be reversed. Existing account upgrades are outside this lab.</p>
+<div id="protocols">
+<h2>Access protocols</h2>
+<label><input asp-for="Input.Account.Sftp"/> Enable SFTP</label>
+<label><input asp-for="Input.Account.Nfs"/> Enable network file system (NFS) v3</label>
+<p>Blob NFS requires LRS or ZRS in this lab and a virtual network for access. Secure transfer for REST does not encrypt NFS traffic. No network, users or protocol endpoints are provisioned.</p>
+</div>
+</div>
+<h2>Blob storage</h2>
+<label id="account-tier">Access tier<select asp-for="Input.Account.Tier"><option value="">Not applicable</option>
+@foreach(var tier in StoragePolicy.Profiles.SelectMany(x => x.Tiers).Distinct()){
+    <option>@tier</option>
+}
+</select></label>
+
+</section>
+<section hidden="@(step != "Networking")">
+<partial name="_StorageNetwork" for="Input"/>
+</section>
+<section hidden="@(step != "Data protection")">
+<h2>Recovery</h2>
+<div id="blob-policy" data-protection="blob">
+<label><input type="checkbox" id="soft" checked="@a.BlobDays.HasValue"/> Enable soft delete for blobs</label>
+<label id="days">Days to retain deleted blobs<input asp-for="Input.Account.BlobDays" type="number" min="1" max="365"/></label>
+<p>Requires blob service write access. Retention is recorded locally. No objects are created or restored.</p>
+</div>
+<p id="files-only">Blob retention is outside this account profile in the offline catalog.</p>
+@{ ViewData["CreatingStorage"] = true; }
+<partial name="_Protection" for="Input"/>
+</section>
+<section hidden="@(step != "Security")">
+<partial name="_StorageSecurity" for="Input"/>
+</section>
+<section hidden="@(step != "Encryption")">
+<h2>Encryption</h2>
+<label>Encryption type<select asp-for="Input.Account.Keys"><option value="Microsoft">Microsoft-managed keys (MMK)</option><option disabled>Customer-managed keys (CMK)</option></select></label>
+<p>Customer-managed keys require Key Vault and an identity. Key integration is unavailable.</p>
+<label><input asp-for="Input.Account.Infrastructure"/> Enable infrastructure encryption</label>
+<p class="muted">This creation-only selection records a second encryption layer. AzureScope stores no keys.</p>
+</section>
+<partial name="_TagFields" model="tags"/>
+@if(review && Model.Error == null){
+    <p role="status">Validation passed. This name is available locally at review time.</p>
+    <h2>Basics</h2>
+    <dl class="essentials compute-summary">
+        <dt>Subscription</dt><dd>@Model.Subscriptions.FirstOrDefault(x=>x.Id==p.Subscription)?.Name</dd>
+        <dt>Resource group</dt><dd>@Model.Groups.Single(x=>x.Id==p.Group).Name</dd>
+        <dt>Storage account name</dt><dd>@p.Name</dd>
+        <dt>Region</dt><dd>@RegionCatalog.Display(p.Location)</dd>
+        <dt>Preferred storage type</dt><dd>@a.Preference</dd>
+        <dt>Tags</dt><dd>@string.Join(", ",p.Tags.Select(t=>t.Name+"="+t.Value))</dd>
+    </dl>
+    var parents = await ReviewInventory.StorageParents();
+    var selected = p.AddSubnets.Where(parents.ContainsKey).ToList();
+    ViewData["RuleCount"] = selected.Count;
+    @if(selected.Count > 0){
+        var labels = await ReviewInventory.Subscriptions();
+        <h2>Virtual networks</h2>
+        @foreach(var id in selected){
+            var vnet = parents[id];
+            var child = vnet.Subnets.Single(c => c.Id == id);
+                <p>@(labels.FirstOrDefault(s=>s.Id==vnet.Group.SubscriptionId)?.Name) / @vnet.Group.Name / @vnet.Name / @child.Name · @child.StorageEndpoint · @StorageNetworkPolicy.EndpointStatus(p.Location,vnet.Location,child.StorageEndpoint)</p>
+        }
+    }
+    <partial name="_StorageSummary" model="a"/>
+}
+</div>
+<div class="wizard-actions command-bar">
+@if(!review){<button class="primary" name="action" value="Review + create">Review + create</button>}
+else{<button class="primary" name="action" value="Create" disabled="@(Model.Error!=null)">Create</button>}
+@if(i>0){<button name="action" value="@Model.Steps[i-1]">Previous</button>}
+@if(i<Model.Steps.Length-1){<button name="action" value="@Model.Steps[i+1]">Next : @Model.Steps[i+1]</button>}
+<a href="/services/storage-accounts">Cancel</a>
+</div>
+</form>
+<script src="/js/network.js" defer></script>
+<script src="/js/storage.js" defer></script>

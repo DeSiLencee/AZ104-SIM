@@ -1,0 +1,48 @@
+@model DirectoryUser
+@{
+    var p = Model.Profile;
+    var manager = Model.ManagerId == null ? null : (await DirectoryData.Users()).FirstOrDefault(x=>x.Id==Model.ManagerId);
+    var location = p.UsageLocation == null ? null : DirectoryService.Locations.GetValueOrDefault(p.UsageLocation);
+}
+<div class="overview">
+<div><h3>Identity</h3>
+<dl>
+<dt>Display name</dt><dd>@Model.DisplayName</dd>
+<dt>User principal name</dt><dd>@Model.Upn</dd>
+<dt>Mail nickname</dt><dd>@Model.Nickname</dd>
+<dt>First name</dt><dd>@p.GivenName</dd>
+<dt>Last name</dt><dd>@p.Surname</dd>
+<dt>User type</dt><dd>@Model.UserType</dd>
+<dt>Account enabled</dt><dd>@(Model.Enabled?"Yes":"No")</dd>
+@if(Model.Guest){
+    <dt>External email</dt><dd>@Model.ExternalEmail</dd>
+    <dt>Invitation state</dt><dd>@Model.ExternalState</dd>
+}else{
+    <dt>Change at next sign-in</dt><dd>@(Model.RequireChange?"Yes":"No") · simulated</dd>
+    @if(Model.ResetUtc!=null){<dt>Last simulated reset</dt><dd>@Model.ResetUtc.Value.ToString("u")</dd>}
+}
+</dl></div>
+<div><h3>Job information</h3><dl>
+<dt>Job title</dt><dd>@p.JobTitle</dd>
+<dt>Company name</dt><dd>@p.CompanyName</dd>
+<dt>Department</dt><dd>@p.Department</dd>
+<dt>Employee ID</dt><dd>@p.EmployeeId</dd>
+<dt>Employee type</dt><dd>@p.EmployeeType</dd>
+<dt>Office location</dt><dd>@p.OfficeLocation</dd>
+<dt>Manager</dt><dd>@if(manager!=null){<a href="/entra/users/@manager.Id">@manager.DisplayName · @manager.Upn</a>}</dd>
+</dl></div>
+<div><h3>Contact information</h3><dl>
+<dt>Street address</dt><dd>@p.StreetAddress</dd>
+<dt>City</dt><dd>@p.City</dd>
+<dt>State or province</dt><dd>@p.State</dd>
+<dt>Postal code</dt><dd>@p.PostalCode</dd>
+<dt>Country or region</dt><dd>@p.Country</dd>
+<dt>Business phone</dt><dd>@p.BusinessPhone</dd>
+<dt>Mobile phone</dt><dd>@p.MobilePhone</dd>
+<dt>Email</dt><dd>@p.Email</dd>
+</dl></div>
+<div><h3>Settings</h3><dl>
+<dt>Usage location</dt><dd>@location</dd>
+<dt>Preferred language</dt><dd>@p.PreferredLanguage</dd>
+</dl></div>
+</div>

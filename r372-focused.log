@@ -1,0 +1,78 @@
+  AzureScope.Core -> /Users/silence/Projects/AzureScope/src/AzureScope.Core/bin/Debug/net10.0/AzureScope.Core.dll
+  AzureScope.Infrastructure -> /Users/silence/Projects/AzureScope/src/AzureScope.Infrastructure/bin/Debug/net10.0/AzureScope.Infrastructure.dll
+  AzureScope.Simulation -> /Users/silence/Projects/AzureScope/src/AzureScope.Simulation/bin/Debug/net10.0/AzureScope.Simulation.dll
+  AzureScope.Web -> /Users/silence/Projects/AzureScope/src/AzureScope.Web/bin/Debug/net10.0/AzureScope.Web.dll
+  AzureScope.Tests -> /Users/silence/Projects/AzureScope/tests/AzureScope.Tests/bin/Debug/net10.0/AzureScope.Tests.dll
+/Users/silence/Projects/AzureScope/tests/AzureScope.Tests/bin/Debug/net10.0/AzureScope.Tests.dll (.NETCoreApp,Version=v10.0) için test çalıştırması
+Toplam 1 test dosyası belirtilen desenle eşleşti.
+[xUnit.net 00:00:01.38]     AzureScope.Tests.GroupTests.CrossSubscriptionLinkRechecksPersistedTopology(change: "valid") [FAIL]
+[xUnit.net 00:00:01.42]     AzureScope.Tests.GroupTests.CrossSubscriptionLinkRechecksPersistedTopology(change: "replaced") [FAIL]
+  Başarısız AzureScope.Tests.GroupTests.CrossSubscriptionLinkRechecksPersistedTopology(change: "valid") [55 ms]
+  Hata İletisi:
+   AzureScope.Core.Networking.NetworkError : Remove the existing Storage endpoint and save before adding another.
+  Yığın İzleme:
+     at AzureScope.Core.Networking.Subnet.SetStorageEndpoint(String service) in /Users/silence/Projects/AzureScope/src/AzureScope.Core/Network.cs:line 107
+   at AzureScope.Tests.GroupTests.CrossSubscriptionLinkRechecksPersistedTopology(String change) in /Users/silence/Projects/AzureScope/tests/AzureScope.Tests/StorageNetworkClosureTests.cs:line 210
+   at AzureScope.Tests.GroupTests.CrossSubscriptionLinkRechecksPersistedTopology(String change) in /Users/silence/Projects/AzureScope/tests/AzureScope.Tests/StorageNetworkClosureTests.cs:line 214
+--- End of stack trace from previous location ---
+  Başarısız AzureScope.Tests.GroupTests.CrossSubscriptionLinkRechecksPersistedTopology(change: "replaced") [42 ms]
+  Hata İletisi:
+   AzureScope.Core.Networking.NetworkError : Remove the existing Storage endpoint and save before adding another.
+  Yığın İzleme:
+     at AzureScope.Core.Networking.Subnet.SetStorageEndpoint(String service) in /Users/silence/Projects/AzureScope/src/AzureScope.Core/Network.cs:line 107
+   at AzureScope.Tests.GroupTests.CrossSubscriptionLinkRechecksPersistedTopology(String change) in /Users/silence/Projects/AzureScope/tests/AzureScope.Tests/StorageNetworkClosureTests.cs:line 210
+   at AzureScope.Tests.GroupTests.CrossSubscriptionLinkRechecksPersistedTopology(String change) in /Users/silence/Projects/AzureScope/tests/AzureScope.Tests/StorageNetworkClosureTests.cs:line 214
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:01.66]     AzureScope.Tests.EnforcementTests.StorageReviewRequiresCurrentGrantAndSession(name: "correct104") [FAIL]
+[xUnit.net 00:00:02.32]     AzureScope.Tests.EnforcementTests.StorageNetworkingRequiresLinkedGrantAtPostAndRejectsReplay [FAIL]
+  Başarısız AzureScope.Tests.EnforcementTests.StorageReviewRequiresCurrentGrantAndSession(name: "correct104") [880 ms]
+  Hata İletisi:
+   System.InvalidOperationException : An exception was thrown while attempting to evaluate a LINQ query parameter expression. See the inner exception for more information. To show additional information call 'DbContextOptionsBuilder.EnableSensitiveDataLogging'.
+---- System.NullReferenceException : Object reference not set to an instance of an object.
+  Yığın İzleme:
+     at Microsoft.EntityFrameworkCore.Query.Internal.ExpressionTreeFuncletizer.<Evaluate>g__EvaluateCore|74_0(Expression expression, Boolean& evaluateAsParameter, String& parameterName, Boolean& isContextAccessor)
+   at Microsoft.EntityFrameworkCore.Query.Internal.ExpressionTreeFuncletizer.Evaluate(Expression expression, Boolean& evaluateAsParameter, String& parameterName, Boolean& isContextAccessor)
+   at Microsoft.EntityFrameworkCore.Query.Internal.ExpressionTreeFuncletizer.ProcessEvaluatableRoot(Expression evaluatableRoot, State& state, Boolean forceEvaluation)
+   at Microsoft.EntityFrameworkCore.Query.Internal.ExpressionTreeFuncletizer.VisitBinary(BinaryExpression binary)
+   at Microsoft.EntityFrameworkCore.Query.Internal.ExpressionTreeFuncletizer.Visit(Expression expression, State& state)
+   at Microsoft.EntityFrameworkCore.Query.Internal.ExpressionTreeFuncletizer.VisitBinary(BinaryExpression binary)
+   at Microsoft.EntityFrameworkCore.Query.Internal.ExpressionTreeFuncletizer.Visit(Expression expression, State& state)
+   at Microsoft.EntityFrameworkCore.Query.Internal.ExpressionTreeFuncletizer.VisitBinary(BinaryExpression binary)
+   at Microsoft.EntityFrameworkCore.Query.Internal.ExpressionTreeFuncletizer.Visit(Expression expression, State& state)
+   at Microsoft.EntityFrameworkCore.Query.Internal.ExpressionTreeFuncletizer.VisitLambda[T](Expression`1 lambda)
+   at Microsoft.EntityFrameworkCore.Query.Internal.ExpressionTreeFuncletizer.Visit(Expression expression, State& state)
+   at Microsoft.EntityFrameworkCore.Query.Internal.ExpressionTreeFuncletizer.VisitUnary(UnaryExpression unary)
+   at Microsoft.EntityFrameworkCore.Query.Internal.ExpressionTreeFuncletizer.Visit(Expression expression)
+   at Microsoft.EntityFrameworkCore.Query.Internal.ExpressionTreeFuncletizer.Visit[T](ReadOnlyCollection`1 expressions, Func`2 elementVisitor, StateType& aggregateStateType, State[]& expressionStates, Boolean poolExpressionStates)
+   at Microsoft.EntityFrameworkCore.Query.Internal.ExpressionTreeFuncletizer.Visit(ReadOnlyCollection`1 expressions, StateType& aggregateStateType, State[]& expressionStates, Boolean poolExpressionStates)
+   at Microsoft.EntityFrameworkCore.Query.Internal.ExpressionTreeFuncletizer.VisitMethodCall(MethodCallExpression methodCall)
+   at Microsoft.EntityFrameworkCore.Query.Internal.ExpressionTreeFuncletizer.Visit(Expression expression, State& state)
+   at Microsoft.EntityFrameworkCore.Query.Internal.ExpressionTreeFuncletizer.ExtractParameters(Expression expression, Dictionary`2 parameters, Boolean parameterize, Boolean clearParameterizedValues, Boolean precompiledQuery)
+   at Microsoft.EntityFrameworkCore.Query.Internal.ExpressionTreeFuncletizer.ExtractParameters(Expression expression, Dictionary`2 parameters, Boolean parameterize, Boolean clearParameterizedValues)
+   at Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler.ExtractParameters(Expression query, Dictionary`2 parameters, IDiagnosticsLogger`1 logger, Boolean compiledQuery, Boolean generateContextAccessors)
+   at Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler.ExecuteCore[TResult](Expression query, Boolean async, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Query.Internal.QueryCompiler.ExecuteAsync[TResult](Expression query, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Query.Internal.EntityQueryProvider.ExecuteAsync[TResult](Expression expression, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Query.Internal.EntityQueryable`1.GetAsyncEnumerator(CancellationToken cancellationToken)
+   at System.Runtime.CompilerServices.ConfiguredCancelableAsyncEnumerable`1.GetAsyncEnumerator()
+   at Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync[TSource](IQueryable`1 source, CancellationToken cancellationToken)
+   at AzureScope.Tests.EnforcementTests.StorageReviewRequiresCurrentGrantAndSession(String name) in /Users/silence/Projects/AzureScope/tests/AzureScope.Tests/EnforcementTests.cs:line 110
+--- End of stack trace from previous location ---
+----- Inner Stack Trace -----
+   at AzureScope.Core.Compute.ComputeResource.get_ArmId() in /Users/silence/Projects/AzureScope/src/AzureScope.Core/Compute.cs:line 26
+   at System.Linq.Expressions.Interpreter.FuncCallInstruction`2.Run(InterpretedFrame frame)
+   at System.Linq.Expressions.Interpreter.Interpreter.Run(InterpretedFrame frame)
+   at System.Linq.Expressions.Interpreter.LightLambda.Run(Object[] arguments)
+   at System.Dynamic.Utils.DelegateHelpers.FuncThunk[TReturn](Func`2 handler)
+   at Microsoft.EntityFrameworkCore.Query.Internal.ExpressionTreeFuncletizer.<Evaluate>g__EvaluateCore|74_0(Expression expression, Boolean& evaluateAsParameter, String& parameterName, Boolean& isContextAccessor)
+  Başarısız AzureScope.Tests.EnforcementTests.StorageNetworkingRequiresLinkedGrantAtPostAndRejectsReplay [531 ms]
+  Hata İletisi:
+   Assert.DoesNotContain() Failure: Sub-string found
+                                ↓ (pos 7334)
+String: ···"pe="checkbox" name="RemoveRule" value="Cf"···
+Found:  "RemoveRule"
+  Yığın İzleme:
+     at AzureScope.Tests.EnforcementTests.StorageNetworkingRequiresLinkedGrantAtPostAndRejectsReplay() in /Users/silence/Projects/AzureScope/tests/AzureScope.Tests/EnforcementTests.cs:line 270
+--- End of stack trace from previous location ---
+
+Başarısız! - Başarısız:     4, Başarılı:     9, Atlanan:     0, Toplam:    13, Süre: 2 s - AzureScope.Tests.dll (net10.0)

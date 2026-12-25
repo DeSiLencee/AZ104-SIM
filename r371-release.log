@@ -1,0 +1,31 @@
+  AzureScope.Core -> /Users/silence/Projects/AzureScope/src/AzureScope.Core/bin/Release/net10.0/AzureScope.Core.dll
+  AzureScope.Infrastructure -> /Users/silence/Projects/AzureScope/src/AzureScope.Infrastructure/bin/Release/net10.0/AzureScope.Infrastructure.dll
+  AzureScope.Simulation -> /Users/silence/Projects/AzureScope/src/AzureScope.Simulation/bin/Release/net10.0/AzureScope.Simulation.dll
+  AzureScope.Web -> /Users/silence/Projects/AzureScope/src/AzureScope.Web/bin/Release/net10.0/AzureScope.Web.dll
+  AzureScope.Tests -> /Users/silence/Projects/AzureScope/tests/AzureScope.Tests/bin/Release/net10.0/AzureScope.Tests.dll
+/Users/silence/Projects/AzureScope/tests/AzureScope.Tests/bin/Release/net10.0/AzureScope.Tests.dll (.NETCoreApp,Version=v10.0) için test çalıştırması
+Toplam 1 test dosyası belirtilen desenle eşleşti.
+[xUnit.net 00:00:05.46]     AzureScope.Tests.GroupTests.StoragePrincipalCleanup(path: "network-group") [FAIL]
+  Başarısız AzureScope.Tests.GroupTests.StoragePrincipalCleanup(path: "network-group") [211 ms]
+  Hata İletisi:
+   Assert.Equal() Failure: Values differ
+Expected: bd6a5cfe-8ef0-40e6-9363-ec4e8d2b553e
+Actual:   1aa6c932-5cb3-4e2d-a773-836c15f08ccd
+  Yığın İzleme:
+     at AzureScope.Tests.GroupTests.StoragePrincipalCleanup(String path) in /Users/silence/Projects/AzureScope/tests/AzureScope.Tests/StorageNetworkClosureTests.cs:line 75
+   at AzureScope.Tests.GroupTests.StoragePrincipalCleanup(String path) in /Users/silence/Projects/AzureScope/tests/AzureScope.Tests/StorageNetworkClosureTests.cs:line 79
+   at AzureScope.Tests.GroupTests.StoragePrincipalCleanup(String path) in /Users/silence/Projects/AzureScope/tests/AzureScope.Tests/StorageNetworkClosureTests.cs:line 79
+   at AzureScope.Tests.GroupTests.StoragePrincipalCleanup(String path) in /Users/silence/Projects/AzureScope/tests/AzureScope.Tests/StorageNetworkClosureTests.cs:line 79
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:09.94]     AzureScope.Tests.EnforcementTests.StorageNetworkingRequiresLinkedGrantAtPostAndRejectsReplay [FAIL]
+  Başarısız AzureScope.Tests.EnforcementTests.StorageNetworkingRequiresLinkedGrantAtPostAndRejectsReplay [1 s]
+  Hata İletisi:
+   Assert.DoesNotContain() Failure: Sub-string found
+                                ↓ (pos 33205)
+String: ···"e-groups"},{"Name":"linkednet","Route":"/"···
+Found:  "linkednet"
+  Yığın İzleme:
+     at AzureScope.Tests.EnforcementTests.StorageNetworkingRequiresLinkedGrantAtPostAndRejectsReplay() in /Users/silence/Projects/AzureScope/tests/AzureScope.Tests/EnforcementTests.cs:line 130
+--- End of stack trace from previous location ---
+
+Başarısız! - Başarısız:     2, Başarılı:   309, Atlanan:     0, Toplam:   311, Süre: 14 s - AzureScope.Tests.dll (net10.0)

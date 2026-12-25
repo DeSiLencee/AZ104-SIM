@@ -1,0 +1,72 @@
+  AzureScope.Core -> /Users/silence/Projects/AzureScope/src/AzureScope.Core/bin/Debug/net10.0/AzureScope.Core.dll
+  AzureScope.Infrastructure -> /Users/silence/Projects/AzureScope/src/AzureScope.Infrastructure/bin/Debug/net10.0/AzureScope.Infrastructure.dll
+  AzureScope.Simulation -> /Users/silence/Projects/AzureScope/src/AzureScope.Simulation/bin/Debug/net10.0/AzureScope.Simulation.dll
+  AzureScope.Web -> /Users/silence/Projects/AzureScope/src/AzureScope.Web/bin/Debug/net10.0/AzureScope.Web.dll
+  AzureScope.Tests -> /Users/silence/Projects/AzureScope/tests/AzureScope.Tests/bin/Debug/net10.0/AzureScope.Tests.dll
+/Users/silence/Projects/AzureScope/tests/AzureScope.Tests/bin/Debug/net10.0/AzureScope.Tests.dll (.NETCoreApp,Version=v10.0) için test çalıştırması
+Toplam 1 test dosyası belirtilen desenle eşleşti.
+[xUnit.net 00:00:02.09]     AzureScope.Tests.DirectoryTests.UpgradeFromComputeKeepsSubscriptionAndResourceHistory [FAIL]
+  Başarısız AzureScope.Tests.DirectoryTests.UpgradeFromComputeKeepsSubscriptionAndResourceHistory [157 ms]
+  Hata İletisi:
+   Microsoft.EntityFrameworkCore.DbUpdateException : An error occurred while saving the entity changes. See the inner exception for details.
+---- Microsoft.Data.Sqlite.SqliteException : SQLite Error 1: 'table Subnets has no column named StorageEndpoint'.
+  Yığın İzleme:
+     at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at AzureScope.Infrastructure.ManagementStore.Save() in /Users/silence/Projects/AzureScope/src/AzureScope.Infrastructure/ManagementStore.cs:line 62
+   at AzureScope.Simulation.Networking.Networks.Commit() in /Users/silence/Projects/AzureScope/src/AzureScope.Simulation/Networks.cs:line 114
+   at AzureScope.Simulation.Networking.Networks.Create(Creation request, Boolean review) in /Users/silence/Projects/AzureScope/src/AzureScope.Simulation/Networks.cs:line 89
+   at AzureScope.Tests.DirectoryTests.UpgradeFromComputeKeepsSubscriptionAndResourceHistory() in /Users/silence/Projects/AzureScope/tests/AzureScope.Tests/DirectoryTests.cs:line 64
+--- End of stack trace from previous location ---
+----- Inner Stack Trace -----
+   at Microsoft.Data.Sqlite.SqliteException.ThrowExceptionForRC(Int32 rc, sqlite3 db)
+   at Microsoft.Data.Sqlite.SqliteCommand.PrepareAndEnumerateStatements()+MoveNext()
+   at Microsoft.Data.Sqlite.SqliteCommand.GetStatements()+MoveNext()
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+[xUnit.net 00:00:05.07]     AzureScope.Tests.ComputeTests.PreviousSchemaMigratesWithExistingTopology [FAIL]
+  Başarısız AzureScope.Tests.ComputeTests.PreviousSchemaMigratesWithExistingTopology [28 ms]
+  Hata İletisi:
+   Microsoft.EntityFrameworkCore.DbUpdateException : An error occurred while saving the entity changes. See the inner exception for details.
+---- Microsoft.Data.Sqlite.SqliteException : SQLite Error 1: 'table Subnets has no column named StorageEndpoint'.
+  Yığın İzleme:
+     at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at AzureScope.Infrastructure.ManagementStore.Save() in /Users/silence/Projects/AzureScope/src/AzureScope.Infrastructure/ManagementStore.cs:line 62
+   at AzureScope.Simulation.Networking.Networks.Commit() in /Users/silence/Projects/AzureScope/src/AzureScope.Simulation/Networks.cs:line 114
+   at AzureScope.Simulation.Networking.Networks.Create(Creation request, Boolean review) in /Users/silence/Projects/AzureScope/src/AzureScope.Simulation/Networks.cs:line 89
+   at AzureScope.Tests.ComputeTests.PreviousSchemaMigratesWithExistingTopology() in /Users/silence/Projects/AzureScope/tests/AzureScope.Tests/ComputeTests.cs:line 69
+   at AzureScope.Tests.ComputeTests.PreviousSchemaMigratesWithExistingTopology() in /Users/silence/Projects/AzureScope/tests/AzureScope.Tests/ComputeTests.cs:line 75
+--- End of stack trace from previous location ---
+----- Inner Stack Trace -----
+   at Microsoft.Data.Sqlite.SqliteException.ThrowExceptionForRC(Int32 rc, sqlite3 db)
+   at Microsoft.Data.Sqlite.SqliteCommand.PrepareAndEnumerateStatements()+MoveNext()
+   at Microsoft.Data.Sqlite.SqliteCommand.GetStatements()+MoveNext()
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+
+Başarısız! - Başarısız:     2, Başarılı:   286, Atlanan:     0, Toplam:   288, Süre: 12 s - AzureScope.Tests.dll (net10.0)

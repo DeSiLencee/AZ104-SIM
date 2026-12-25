@@ -1,0 +1,3 @@
+#:project src/AzureScope.Core/AzureScope.Core.csproj
+using AzureScope.Core.Networking;
+foreach(var n in new[]{24,25,26}){var r=Cidr.Network($"10.0.1.0/{n}");Console.WriteLine($"{r} {r.Count} {r.Usable}");}

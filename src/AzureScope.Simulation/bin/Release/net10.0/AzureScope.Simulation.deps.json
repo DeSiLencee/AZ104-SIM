@@ -1,0 +1,39 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v10.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v10.0": {
+      "AzureScope.Simulation/1.0.0": {
+        "dependencies": {
+          "AzureScope.Core": "1.0.0"
+        },
+        "runtime": {
+          "AzureScope.Simulation.dll": {}
+        }
+      },
+      "AzureScope.Core/1.0.0": {
+        "runtime": {
+          "AzureScope.Core.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.0.0"
+          }
+        }
+      }
+    }
+  },
+  "libraries": {
+    "AzureScope.Simulation/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "AzureScope.Core/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}

@@ -1,0 +1,22 @@
+@model AzureScope.Web.Pages.GroupDetailModel
+@inject AzureScope.Web.Portal.PortalInventory Inventory
+@{ var contained=(await Inventory.Networks()).Where(n=>n.GroupId==Model.Group.Id).ToList(); }
+<p class="availability warning">Deleting this resource group removes all its resources, including resources outside your current view. External dependencies may block deletion.</p>
+@if (Model.Error is not null) { <p role="alert" class="availability validation-error">@Model.Error</p> }
+<form method="post" asp-page="/GroupDetail" asp-route-id="@Model.Group.Id" asp-page-handler="Delete">
+    @if(Model.ContentsMarker != null){<input type="hidden" name="marker" value="@Model.ContentsMarker"/>}
+    @foreach(var asset in (await Inventory.Compute()).Where(x=>x.GroupId==Model.Group.Id))
+    {
+        <p>@asset.Name · @asset.Type</p>
+        <input type="hidden" name="versions" value="@asset.Version"/>
+    }
+    @foreach(var item in contained)
+    {
+        <p>@item.Name · @item.Type</p>
+        <input type="hidden" name="versions" value="@item.Version"/>
+    }
+    <input type="hidden" name="Version" value="@Model.Version" />
+    <div class="field"><label for="confirmation">Type the resource group name to confirm: <strong>@Model.Group.Name</strong></label>
+        <input id="confirmation" name="confirmation" autocomplete="off" required /></div>
+    <div class="command-bar"><button class="danger" type="submit" disabled="@(!await Inventory.Can(Model.Group.Id, ResourceGroups.DeleteOperation))">Delete</button><a href="/resource-groups/@Model.Group.Id">Cancel</a></div>
+</form>

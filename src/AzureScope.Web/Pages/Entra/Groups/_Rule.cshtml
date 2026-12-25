@@ -1,0 +1,34 @@
+@model AzureScope.Web.Pages.Entra.Groups.IndexModel
+<section class="rule">
+@if(Model.Section=="create"){<h2>Dynamic membership rules</h2>}
+<p>Local evaluation only. Microsoft Entra ID P1 licensing may be required in Microsoft Entra.</p>
+<nav class="tabs"><button type="button" data-mode="configure">Configure Rules</button><button type="button" data-mode="validate">Validate Rules (Preview)</button></nav>
+<div id="configure">
+<template id="expression">
+<div class="expression">
+<select aria-label="And/Or"><option>And</option><option>Or</option></select>
+<select aria-label="Property">@foreach(var property in MembershipRule.Properties){<option>@property</option>}</select>
+<select aria-label="Operator">@foreach(var op in MembershipRule.Operators){<option>@op</option>}</select>
+<input aria-label="Value" placeholder="Value"/><button type="button">×</button>
+</div>
+</template>
+<p>And/Or · Property · Operator · Value</p>
+<div id="builder"></div><button type="button" id="expression-add">＋ Add expression</button>
+<button type="button" id="generate">Apply expressions</button>
+<p class="muted">Apply replaces the text below. For -in and -notIn enter a list such as ["IT","HR"]. Use the editor for parentheses, -not and null.</p>
+</div>
+<label for="Input_Rule">Rule syntax *</label>
+<textarea asp-for="Input.Rule" maxlength="3072" placeholder='(user.department -eq "IT")'></textarea>
+<div id="validate" hidden>
+<details class="picker"><summary>＋ Add users</summary><partial name="_Picker" model="@(new Picker(Model.Data,"Samples","Users",false,Model.Samples))"/></details>
+</div>
+<button name="operation" data-confirmed="true" value="Validate">Validate</button>
+@if(Model.Results!=null){
+<p role="status">Valid rule · @Model.Results.Count selected</p>
+@if(Model.Results.Count>0){
+<table id="validation-results"><thead><tr><th>Name</th><th>Status</th></tr></thead><tbody>
+@foreach(var result in Model.Results){<tr><td>@result.Key</td><td>@(result.Value?"In group":"Not in group")</td></tr>}
+</tbody></table>
+}
+}
+</section>

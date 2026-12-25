@@ -1,0 +1,67 @@
+@inject AzureScope.Simulation.Identity.ICurrentIdentityContext TrainingContext
+@{
+    var path = Context.Request.Path.Value!.ToLowerInvariant().TrimEnd('/');
+    var groupSearch = path.StartsWith("/entra/groups");
+}
+<!DOCTYPE html>
+<html lang="en" data-portal="entra">
+<head>
+    <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title>@ViewData["Title"] - AzureScope</title>
+    <link rel="icon" href="data:,"/>
+    <link rel="stylesheet" href="/css/entra.css" asp-append-version="true"/>
+    <script defer src="/js/groups.js" asp-append-version="true"></script>
+    <script defer src="/js/entra-copy.js"></script>
+    <script defer src="/js/entra.js" asp-append-version="true"></script>
+    <link rel="stylesheet" href="/css/training-identity.css" asp-append-version="true"/>
+</head>
+<body>
+<header>
+    <button id="menu" aria-label="Toggle navigation" aria-controls="rail">☰</button>
+    <a href="/entra" class="brand">Microsoft Entra admin center</a>
+    <form action="@(groupSearch?"/entra/groups":"/entra/users")" role="search"><input type="search" name="q" aria-label="@(groupSearch?"Search directory groups":"Search directory users")" placeholder="@(groupSearch?"Search groups":"Search users by name or user principal name")"/></form>
+    <span class="notice">AzureScope · Unofficial simulator</span>
+    <details class="training-entra"><summary title="@TrainingContext.Current.Name">@TrainingContext.Current.Name</summary>
+        <partial name="/Pages/Shared/_TrainingAccount.cshtml" model="(Context.Request.Path + Context.Request.QueryString)"/>
+    </details>
+    <a href="/" title="Return to AzureScope">Azure portal ↗</a>
+</header>
+<div class="workspace">
+<nav id="rail" aria-label="Microsoft Entra">
+    <a href="/entra"><i>⌂</i> Home</a>
+    <details open id="identity-menu"><summary><i>◆</i> Entra ID</summary>
+        <a href="/entra/overview"><i>ⓘ</i> Overview</a>
+        <details open id="users-menu"><summary><i class="person" aria-hidden="true"></i> Users</summary>
+            <a href="/entra/users">All users</a>
+            <a href="/entra/users/deleted">Deleted users</a>
+        </details>
+        <details open id="groups-menu"><summary><i aria-hidden="true" class="group-symbol"></i> Groups</summary>
+            <a href="/entra/groups">All groups</a>
+            <a href="/entra/groups/deleted">Deleted groups</a>
+        </details>
+        @foreach (var module in new[]{"Devices","Enterprise apps","App registrations","Roles & admins","Administrative units","Custom domain names","External Identities","Authentication methods"})
+        { <span aria-disabled="true">@module</span> }
+        <details open id="monitor-menu"><summary>Monitoring &amp; health</summary>
+            <a href="/entra/audit">Audit logs</a><span aria-disabled="true">Sign-in logs</span>
+        </details>
+    </details>
+    <span aria-disabled="true">ID Protection</span><span aria-disabled="true">ID Governance</span>
+    <small>Dimmed features are unavailable in this simulator.</small>
+</nav>
+<main>
+    <nav class="crumbs" aria-label="Breadcrumb">
+        <a href="/entra">Home</a>
+        @if(path != "/entra"){
+            @if(path.StartsWith("/entra/users/")){ <a href="/entra/users">Users</a> }
+            @if(path.StartsWith("/entra/groups/")){ <a href="/entra/groups">All groups</a> }
+            <span>@ViewData["Title"]</span>
+        }
+    </nav>
+    @if(TempData["Notice"] is string notice){<div class="toast" role="status">@notice <button type="button" aria-label="Dismiss" data-dismiss>×</button></div>}
+    @RenderBody()
+</main>
+</div>
+<dialog id="confirm"><h2></h2><p></p><ul></ul><button type="button" class="primary">Confirm</button> <button type="button" data-cancel>Cancel</button></dialog>
+</body>
+</html>

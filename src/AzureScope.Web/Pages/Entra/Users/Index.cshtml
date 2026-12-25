@@ -1,0 +1,46 @@
+@page
+@model AzureScope.Web.Pages.Entra.Users.IndexModel
+@{
+    bool deleted = Request.Path.Value!.TrimEnd('/').EndsWith("/deleted",StringComparison.OrdinalIgnoreCase);
+    var users = (await DirectoryData.Users()).Where(u=>(u.DeletedUtc!=null)==deleted);
+    var columns = new List<string>{"Display name","User principal name","User type","Object ID","Account status","Created date time","Department","Job title","Usage location","External user state"};
+    if(deleted) columns.InsertRange(2,["Deleted date time","Days until permanent deletion"]);
+    ViewData["Title"] = deleted?"Deleted users":"All users";
+}
+<h1 class="people">@(deleted?"Deleted users":"Users")</h1>
+<div>@((await DirectoryData.Tenant()).DisplayName)</div>
+<div class="split">
+<nav class="subnav"><a href="/entra/users">All users</a><a href="/entra/audit">Audit logs</a><span>Sign-in logs</span><h3>Manage</h3><a href="/entra/users/deleted">Deleted users</a></nav>
+<form id="users" method="post" action="/entra/users" asp-antiforgery="true">
+<div class="tools">
+@if(!deleted){
+<details><summary>＋ New user</summary><div><a href="/entra/users/create">Create new user</a><a href="/entra/users/invite">Invite external user</a></div></details>
+<button type="button" disabled id="edit">Edit properties</button>
+}
+@foreach(var op in deleted?new[]{"Restore user","Permanently delete"}:new[]{"Delete user","Reset password","Enable account","Disable account"}){
+<button disabled name="operation" value="@op">@op</button>
+}
+<button type="button" id="csv">Download users</button>
+<a href="@Request.Path">↻ Refresh</a>
+<details><summary>Manage view</summary><div id="columns"><strong>Manage columns</strong></div></details>
+</div>
+@if(deleted){<p>Restore within 30 days. Expired records require manual permanent deletion in this simulator.</p>}
+<div class="tools"><input type="search" id="query" placeholder="Search by name or UPN" value="@Request.Query["q"]"/>
+<details><summary>＋ Add filter</summary><div id="filters"></div></details>
+<button type="button" id="clear">Clear filters</button></div>
+<p id="count" role="status"></p>
+<div class="scroll"><table><thead><tr><th><input type="checkbox" id="all" aria-label="Select page"/></th>
+@foreach(var c in columns){<th><button type="button">@c</button></th>}
+</tr></thead><tbody>
+@foreach(var u in users){
+<tr data-status="@u.Status" data-type="@u.UserType" data-expired="@(u.ExpiresUtc<=DirectoryData.Now?"yes":"no")">
+<td><input type="checkbox" name="selected" value="@u.Id:@u.Version" aria-label="Select @u.DisplayName"/></td>
+<td>@if(deleted){@u.DisplayName}else{<a href="/entra/users/@u.Id" aria-label="@u.DisplayName" data-initial="@System.Globalization.StringInfo.GetNextTextElement(u.DisplayName)">@u.DisplayName</a>}</td><td>@u.Upn</td>
+@if(deleted){<td>@u.DeletedUtc?.ToString("u")</td><td>@Math.Max(0,Math.Ceiling((u.ExpiresUtc!.Value-DirectoryData.Now).TotalDays))</td>}
+<td>@u.UserType</td><td>@u.Id</td><td>@u.Status</td><td>@u.CreatedUtc.ToString("u")</td><td>@u.Profile.Department</td><td>@u.Profile.JobTitle</td><td>@(u.Profile.UsageLocation==null?"":DirectoryService.Locations.GetValueOrDefault(u.Profile.UsageLocation))</td><td>@u.ExternalState</td>
+</tr>
+}
+</tbody></table></div>
+<p id="empty">No users found.</p>
+<div class="tools"><button type="button" id="prev">‹ Previous</button><span id="page"></span><button type="button" id="next">Next ›</button></div>
+</form></div>

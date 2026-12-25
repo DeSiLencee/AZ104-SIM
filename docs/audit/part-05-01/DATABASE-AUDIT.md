@@ -1,0 +1,6 @@
+# Persistence
+Isolated data/azurescope.db from a copy containing only solution, src and tests. Program.cs uses DatabasePathResolver (AppDbContext.cs:44–58), foreign keys enabled, initialization on startup. All three migration IDs present, matching the three migration files. No missing ID detected. No separate pending-model comparison. Existing learner schema untouched and unknown.
+
+Files before and after are identical ordered query outputs across process restart. They contain migration history, integrity_check (ok), foreign_key_check (no rows), compute name/kind/parent, subnet names and prefixes, two peering rows and 113 management events across suites. details shows deallocated VM, 10.10.1.4, TEST-NET 192.0.2.1 and data LUN 0. Parent GUID matches VM in finalrun. UI confirmed both NSGs. retained lists peer names, network names, compute count and integrity after AS-01. retry ends with zero group, network and compute counts, integrity ok and no FK violations.
+
+See build.txt for PreviousSchemaMigratesWithExistingTopology, PreviousSchemaUpgradeAndIntegrity, MigrationPreservesExistingContentAndSeedsStableTrainingIdentifiers, concurrent duplicate and address cases, failed event and deployment rollback. These exercise representative schemas, not every historic data shape. Group cascade coverage missed the active reciprocal graph.

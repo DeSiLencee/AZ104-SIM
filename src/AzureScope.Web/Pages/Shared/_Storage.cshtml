@@ -1,0 +1,105 @@
+@model ComputeModel
+@inject PortalInventory Inventory
+@{
+    var r = (StorageAccount)Model.Item;
+    var a = r.Settings;
+    var tab = Model.Section;
+}
+@if(tab=="Configuration"){
+    <input type="hidden" asp-for="Input.Account.Kind"/>
+    <input type="hidden" asp-for="Input.Account.Preference"/>
+    <input type="hidden" asp-for="Input.Account.Performance"/>
+    <input type="hidden" asp-for="Input.Account.Redundancy"/>
+    <input name="Input.Account.ReadAccess" type="hidden" value="@a.ReadAccess.ToString().ToLowerInvariant()"/>
+    <input name="Input.Account.Infrastructure" type="hidden" value="@a.Infrastructure.ToString().ToLowerInvariant()"/>
+
+    <div class="command-bar">
+    <button class="primary" name="action" value="Configure" disabled="@(!await Inventory.Can(r.Id,r.Provider+"/write"))">Save</button>
+    <a href="@Model.Tab(tab)">Discard</a>
+    </div>
+    <partial name="_StorageSecurity" for="Input"/>
+    <input type="hidden" name="Input.Account.Hns" value="@a.Hns.ToString().ToLowerInvariant()"/>
+    <input type="hidden" name="Input.Account.Nfs" value="@a.Nfs.ToString().ToLowerInvariant()"/>
+    <p>Hierarchical namespace · @(a.Hns ? "Enabled" : "Disabled") · Blob NFS v3 · @(a.Nfs ? "Enabled" : "Disabled") (creation only in this lab)</p>
+    @if(a.Hns){
+        <label><input asp-for="Input.Account.Sftp"/> Enable SFTP</label>
+        <p>Configuration only. Local users and transfers are unavailable.</p>
+    }
+    @if(StoragePolicy.Resolve(a).Tiers.Length > 0){
+        <label>Access tier<select asp-for="Input.Account.Tier">@foreach(var tier in StoragePolicy.Resolve(a).Tiers){
+            <option>@tier</option>
+        }</select></label>
+    }else{<input type="hidden" name="Input.Account.Tier" value=""/>}
+    <input type="hidden" asp-for="Input.Account.PublicAccess"/>
+    <input type="hidden" asp-for="Input.Account.Routing"/>
+}
+else if(tab=="Networking"){
+    <div class="command-bar">
+        <button class="primary" name="action" value="Networking" disabled="@(!await Inventory.Can(r.Id,r.Provider+"/write"))">Save</button>
+        <a href="@Model.Tab(tab)">Discard</a>
+    </div>
+    <input type="hidden" name="Input.Account.Performance" value="@a.Performance"/>
+        ViewData["AccountRegion"] = r.Location;
+        var visibleNetworks = await Inventory.StorageParents();
+        ViewData["LinkedSubnets"] = r.NetworkRules.Select(link => link.SubnetId).Where(visibleNetworks.ContainsKey).ToHashSet();
+        var showRules = a.PublicAccess == "Enabled" && a.Firewall.DefaultAction == "Deny";
+    <div data-existing-rules hidden="@(!showRules)">
+        <p>Only readable network rules are shown. Other rules are retained.</p>
+        @foreach(var rule in r.NetworkRules){
+            if(visibleNetworks.TryGetValue(rule.SubnetId, out var parent)){
+                var child = parent.Subnets.Single(s=>s.Id==rule.SubnetId);
+                <label><input type="checkbox" name="RemoveRule" value="@Model.RemovalToken(r, child.Id)" checked="@Model.Input.RemoveSubnets.Contains(child.Id)"/> Remove @parent.Name / @child.Name · @(child.StorageEndpoint ?? "Endpoint missing") · @StorageNetworkPolicy.EndpointStatus(r.Location, parent.Location, child.StorageEndpoint)</label>
+            }
+        }
+    </div>
+    <partial name="_StorageNetwork" for="Input"/>
+}
+else if(tab=="Encryption"){
+    <p>Encryption type · Microsoft-managed keys</p>
+    <p>Infrastructure encryption · @(a.Infrastructure?"Enabled":"Disabled") (creation only)</p>
+}
+else if(tab=="Data protection"){
+    var writeBlobs = ViewData["ReadBlobs"] is true && await Inventory.CanBelow(r.Id, r.Provider + "/blobServices/write");
+    var writeFiles = ViewData["ReadFiles"] is true && await Inventory.CanBelow(r.Id, r.Provider + "/fileServices/write");
+    ViewData["WriteFiles"] = writeFiles;
+    ViewData["WriteBlobs"] = writeBlobs;
+    <input type="hidden" name="ProtectionToken" value="@Model.ProtectionToken(r)"/>
+    <button class="primary" name="action" value="Protect" disabled="@(!writeBlobs && !writeFiles)">Save</button>
+    <a href="@Model.Tab(tab)">Discard</a>
+    <h2>Recovery</h2>
+    <partial name="_Protection" for="Input"/>
+}
+else if(tab=="Deployments"){
+    @foreach(var d in Model.Deployments){<p>@d.Name · @d.ProvisioningState · @d.TimestampUtc.ToString("u")</p>}
+    @if(!Model.Deployments.Any()){<p>No visible deployments.</p>}
+}
+else{
+    <div class="command-bar">
+    <a href="@r.Route">Refresh</a>
+    @if(await Inventory.Can(r.Id, r.Provider + "/delete")){<a href="@Model.Tab("Delete")">Delete</a>}
+    else{<span aria-disabled="true">Delete</span>}
+    </div>
+    <h2>Essentials</h2>
+    <dl class="essentials compute-summary">
+    <dt>Resource group</dt><dd>@if(await Inventory.Read(r.GroupId)){<a href="/resource-groups/@r.GroupId">@r.Group.Name</a>}else{@r.Group.Name}</dd>
+    <dt>Location</dt><dd>@RegionCatalog.Display(r.Location)</dd>
+    <dt>Subscription</dt><dd>@Model.Subscription</dd>
+    <dt>Subscription ID</dt><dd>@r.Group.SubscriptionId</dd>
+    <dt>Status</dt><dd>Available (simulated)</dd>
+    <dt>Provisioning state</dt><dd>Succeeded</dd>
+    <dt>Created</dt><dd>@r.CreatedUtc.ToString("u")</dd>
+    <dt>Last modified</dt><dd>@r.UpdatedUtc.ToString("u")</dd>
+    <dt>Tags</dt><dd><a href="@Model.Tab("Tags")">Edit</a> @string.Join(", ",r.Tags.Select(t=>t.Name+"="+t.Value))</dd>
+    <dt>Resource ID</dt><dd>@r.ArmId</dd>
+    </dl>
+    <h2>Properties</h2>
+    <p><a href="@Model.Tab("Configuration")">Configuration</a> · <a href="@Model.Tab("Networking")">Networking</a> · <a href="@Model.Tab("Encryption")">Encryption</a></p>
+    {
+        var readable = await Inventory.StorageParents();
+        ViewData["RuleCount"] = r.NetworkRules.Count(link => readable.ContainsKey(link.SubnetId));
+        ViewData["ReadBlobs"] = await Inventory.CanBelow(r.Id, r.Provider + "/blobServices/read");
+        ViewData["ReadFiles"] = await Inventory.CanBelow(r.Id, r.Provider + "/fileServices/read");
+    }
+    <partial name="_StorageSummary" model="a"/>
+    <p>Local configuration only. Data services and usage metrics are unavailable.</p>
+}

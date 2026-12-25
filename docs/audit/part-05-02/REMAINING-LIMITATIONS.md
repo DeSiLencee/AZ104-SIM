@@ -1,0 +1,16 @@
+# Remaining limitations
+
+## Scope and acceptance
+The matrix preserves every original ID. C indicates additional verification, including areas where sampled tests now pass but the entire criterion cannot yet be credited. Remaining C rows in the ledger identify outstanding evidence. Do not infer complete coverage of all portal screens, every input permutation, every OS or the AZ-104 exam. No confirmed P0 or P1 remains. Owner visual approval is separate.
+
+D records the current documented boundaries in [networking](../../NETWORKING-SIMULATION-LIMITATIONS.md) and [compute](../../COMPUTE-SIMULATION-LIMITATIONS.md). These include IPv4 and limited service tags, direct peering, no live gateway forwarding or peer synchronization, one logical response, fictional accounts, limited image/size/disk and zone profiles, synchronous provisioning and conceptual billing. No real packets, telemetry service, guest OS, cloud deployment or price estimates. E records deferred VM management, monitoring and advanced features. No additional authorization for future modules is assumed.
+
+## Visual review · 2026-12-21
+Compared the existing [Part 4 review](../../verification/part-04/UI-COMPARISON.md) and [Part 5 review](../../verification/part-05/UI-COMPARISON.md) with current local captures and selected Microsoft Learn images.
+
+* **Verified against official reference** for VM inbound control order and labels. The [Microsoft Windows VM screenshot](https://learn.microsoft.com/en-us/azure/virtual-machines/windows/media/quick-create-portal/inbound-port-rules.png) separates the public-port choice from the service selector. [Local Basics](screenshots/vm-basics.png) now does this, with a training-specific warning. Only one service is supported.
+* **Partially verified** for [NSG list](https://learn.microsoft.com/en-us/azure/virtual-network/media/manage-network-security-group/view-security-rules.png) and [rule creation](https://learn.microsoft.com/en-us/azure/virtual-network/media/manage-network-security-group/add-security-rule.png). Inspected both rendered reference images and local screens. Port, Source and Destination are restored alongside Protocol and Action. [Local table](screenshots/inbound.png) preserves column order. Filters wrap earlier, command placement and icons differ, and editor protocols include additional supported choices.
+* **Unverified** for fresh screen-specific comparisons of Home, marketplace, group and subscription blades, VNet wizard, subnet and peering blades, VM Overview, Networking, Disks, Size, standalone disks, interfaces, Public IPs and sets. Local interaction and responsive captures provide regression evidence only. No global styling or hierarchy change. No authenticated portal or Windows rendering verification.
+
+## Security boundaries
+Loopback does not isolate local OS users or authorize real cloud administration. No public or destructive security testing performed. The browser and application security review covered exercised paths, parameterized EF operations, Razor encoding, invalid server input and the training credential boundary. It is not a comprehensive platform or telemetry audit. The original learner process, build and stale-placeholder cause remain unknown.

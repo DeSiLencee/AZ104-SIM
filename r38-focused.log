@@ -1,0 +1,9 @@
+  AzureScope.Core -> /Users/silence/Projects/AzureScope/src/AzureScope.Core/bin/Debug/net10.0/AzureScope.Core.dll
+  AzureScope.Infrastructure -> /Users/silence/Projects/AzureScope/src/AzureScope.Infrastructure/bin/Debug/net10.0/AzureScope.Infrastructure.dll
+  AzureScope.Simulation -> /Users/silence/Projects/AzureScope/src/AzureScope.Simulation/bin/Debug/net10.0/AzureScope.Simulation.dll
+  AzureScope.Web -> /Users/silence/Projects/AzureScope/src/AzureScope.Web/bin/Debug/net10.0/AzureScope.Web.dll
+  AzureScope.Tests -> /Users/silence/Projects/AzureScope/tests/AzureScope.Tests/bin/Debug/net10.0/AzureScope.Tests.dll
+/Users/silence/Projects/AzureScope/tests/AzureScope.Tests/bin/Debug/net10.0/AzureScope.Tests.dll (.NETCoreApp,Version=v10.0) için test çalıştırması
+Toplam 1 test dosyası belirtilen desenle eşleşti.
+
+Başarılı!  - Başarısız:     0, Başarılı:    14, Atlanan:     0, Toplam:    14, Süre: 1 s - AzureScope.Tests.dll (net10.0)

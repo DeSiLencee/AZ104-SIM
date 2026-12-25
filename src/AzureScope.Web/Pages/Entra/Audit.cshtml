@@ -1,0 +1,33 @@
+@page "/entra/audit/{target:guid?}"
+@{
+    ViewData["Title"] = "Audit logs";
+    Guid? id = Guid.TryParse(ViewContext.RouteData.Values["target"]?.ToString(),out var target)?target:null;
+    var history = await DirectoryData.Events(id);
+    var filters = new Dictionary<string,Func<DirectoryEvent,string>> {
+        ["Category"] = e => e.Category, ["Activity"] = e => e.Activity
+    };
+    var events = history.Where(e => filters.All(f => string.IsNullOrEmpty(Request.Query[f.Key])
+        || Request.Query[f.Key] == f.Value(e))).ToList();
+}
+<h1>Audit logs</h1>
+<div class="tools"><a href="@(Request.Path.ToString() + Request.QueryString.ToString())">↻ Refresh</a><a href="/entra/audit">All activities</a></div>
+<form class="tools" method="get" action="@Request.Path">
+@foreach(var filter in filters){
+    <label>@filter.Key
+        <select name="@filter.Key">
+            <option value="">All</option>
+            @foreach(var value in history.Select(filter.Value).Distinct().Order()){
+                <option selected="@(Request.Query[filter.Key]==value)">@value</option>
+            }
+        </select>
+    </label>
+}
+<button>Apply</button><a href="@Request.Path">Reset filters</a>
+</form>
+<nav class="tabs"><a href="@Request.Path" aria-current="page">Directory</a><button disabled title="Unavailable in this simulator">Custom Security</button></nav>
+<p>Directory actions · @events.Count results · Simulated administrative activity only</p>
+<div class="scroll"><table><thead><tr><th>Date (UTC)</th><th>Service</th><th>Category</th><th>Activity</th><th>Status</th><th>Target</th><th>Target ID</th><th>Initiated by</th><th>Modified properties</th><th>Correlation ID</th></tr></thead>
+<tbody>@foreach(var e in events){
+<tr><td>@e.TimestampUtc.ToString("u")</td><td>Core Directory</td><td>@e.Category</td><td>@e.Activity</td><td>@e.Result</td><td>@e.TargetType</td><td>@e.TargetId</td><td>@e.InitiatedBy</td><td>@(e.ModifiedProperties ?? "Not recorded")</td><td>@e.CorrelationId</td></tr>
+}</tbody></table></div>
+@if(events.Count==0){<p>No audit events to display.</p>}

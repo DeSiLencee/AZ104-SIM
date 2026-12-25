@@ -1,0 +1,44 @@
+@model AzureScope.Web.Portal.ResourceBladeView
+@{
+    var contentModel = ViewData["BladeContent"];
+    var iam=Model.Groups.SelectMany(x=>x.Links).Any(x=>x.Active && x.Label=="Access control (IAM)");
+}
+<div class="blade-title">
+    <svg aria-hidden="true"><use href="/icons/portal.svg#@(Model.Symbol ?? (Model.ResourceType == "Resource group" ? "svc-resource-groups" : Model.ResourceType == "Subscription" ? "svc-subscriptions" : Model.ResourceType == "Virtual network" ? "svc-virtual-networks" : Model.ResourceType == "Network security group" ? "svc-network-security-groups" : "grid"))"/></svg>
+    <div><h1>@Model.Title@(iam && !Model.Title.EndsWith("Access control (IAM)")?" | Access control (IAM)":"")</h1><p class="muted">@Model.ResourceType</p></div>
+</div>
+<div class="split blade">
+    <nav aria-label="Resource navigation" class="side-list" data-blade-nav>
+        @if (Model.FilterNavigation)
+        {
+            <label><span class="visually-hidden">Search menu</span><input placeholder="Search" type="search" data-blade-filter /></label>
+        }
+        @foreach (var group in Model.Groups)
+        {
+            <section data-blade-group><h2>@group.Label</h2>
+                @foreach (var link in group.Links)
+                {
+                    <a href="@link.Route" aria-current="@(link.Active ? "page" : null)">@link.Label</a>
+                }
+            </section>
+        }
+    </nav>
+    <section>
+        @if(iam){
+            <partial name="_Iam" model="@(Guid.Parse(ViewContext.RouteData.Values["id"]!.ToString()!))"/>
+        }else{
+        @if (Model.Commands.Count > 0)
+        {
+            <nav class="command-bar" aria-label="Resource commands">
+                @foreach (var command in Model.Commands) { <a href="@command.Route">@command.Label</a> }
+            </nav>
+        }
+        @if (!string.IsNullOrEmpty(Model.DetailTitle)) { <h2>@Model.DetailTitle</h2> }
+        @if (!string.IsNullOrEmpty(Model.Detail)) { <p>@Model.Detail</p> }
+        @if (Model.ContentPartial is not null)
+        {
+            <partial name="@Model.ContentPartial" model="contentModel" />
+        }
+        }
+    </section>
+</div>

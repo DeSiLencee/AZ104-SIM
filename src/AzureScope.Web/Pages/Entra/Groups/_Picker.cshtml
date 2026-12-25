@@ -1,0 +1,18 @@
+@model AzureScope.Web.Pages.Entra.Groups.Picker
+<div class="pick-panel">
+<h2>Add @Model.Label.ToLowerInvariant()</h2>
+<input type="search" aria-label="Search @Model.Label" placeholder="Search"/>
+<div class="choices">
+@foreach(var u in Model.View.Users.Values.Where(u=>Model.Exclude?.Contains(u.Id)!=true)){
+<label><input type="checkbox" name="@Model.Field" value="@u.Id" checked="@Model.Selected.Contains(u.Id)"/> @u.DisplayName · @u.Upn</label>
+}
+@if(Model.IncludeGroups){
+@foreach(var g in Model.View.Active.Where(g=>g.SecurityEnabled && Model.Exclude?.Contains(g.Id)!=true)){
+<label data-security><input type="checkbox" name="@Model.Field" value="@g.Id" checked="@Model.Selected.Contains(g.Id)"/> @g.Name · @g.Id</label>
+}}
+</div>
+<p class="picked"></p>
+@if(Model.Field=="Selected"){
+<button name="operation" data-confirmed="true" value="Add @Model.Label.ToLowerInvariant()" class="primary">Select</button>
+}else{<button type="button" class="primary" data-done>Select</button>}
+</div>

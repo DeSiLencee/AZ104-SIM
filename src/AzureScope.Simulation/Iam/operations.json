@@ -1,0 +1,709 @@
+[
+  {
+    "Id": "Microsoft.Authorization/roleAssignments/read",
+    "Target": "Microsoft.Authorization/roleAssignments",
+    "Data": false,
+    "Description": "Get information about a role assignment.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance"
+  },
+  {
+    "Id": "Microsoft.Authorization/roleAssignments/write",
+    "Target": "Microsoft.Authorization/roleAssignments",
+    "Data": false,
+    "Description": "Create a role assignment at the specified scope.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance"
+  },
+  {
+    "Id": "Microsoft.Authorization/roleAssignments/delete",
+    "Target": "Microsoft.Authorization/roleAssignments",
+    "Data": false,
+    "Description": "Delete a role assignment at the specified scope.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance"
+  },
+  {
+    "Id": "Microsoft.RecoveryServices/Vaults/write",
+    "Target": "Microsoft.RecoveryServices/Vaults",
+    "Data": false,
+    "Description": "Create Vault operation creates an Azure resource of type 'vault'",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance"
+  },
+  {
+    "Id": "Microsoft.RecoveryServices/Vaults/read",
+    "Target": "Microsoft.RecoveryServices/Vaults",
+    "Data": false,
+    "Description": "The Get Vault operation gets an object representing the Azure resource of type 'vault'",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance"
+  },
+  {
+    "Id": "Microsoft.RecoveryServices/Vaults/delete",
+    "Target": "Microsoft.RecoveryServices/Vaults",
+    "Data": false,
+    "Description": "The Delete Vault operation deletes the specified Azure resource of type 'vault'",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance"
+  },
+  {
+    "Id": "Microsoft.Resources/subscriptions/read",
+    "Target": "Microsoft.Resources/subscriptions",
+    "Data": false,
+    "Description": "Gets the list of subscriptions.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance"
+  },
+  {
+    "Id": "Microsoft.Resources/subscriptions/resourceGroups/read",
+    "Target": "Microsoft.Resources/subscriptions/resourceGroups",
+    "Data": false,
+    "Description": "Gets or lists resource groups.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance"
+  },
+  {
+    "Id": "Microsoft.Resources/subscriptions/resourceGroups/write",
+    "Target": "Microsoft.Resources/subscriptions/resourceGroups",
+    "Data": false,
+    "Description": "Creates or updates a resource group.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance"
+  },
+  {
+    "Id": "Microsoft.Resources/subscriptions/resourceGroups/delete",
+    "Target": "Microsoft.Resources/subscriptions/resourceGroups",
+    "Data": false,
+    "Description": "Deletes a resource group and all its resources.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance"
+  },
+  {
+    "Id": "Microsoft.Compute/availabilitySets/read",
+    "Target": "Microsoft.Compute/availabilitySets",
+    "Data": false,
+    "Description": "Get the properties of an availability set",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/compute"
+  },
+  {
+    "Id": "Microsoft.Compute/availabilitySets/write",
+    "Target": "Microsoft.Compute/availabilitySets",
+    "Data": false,
+    "Description": "Creates a new availability set or updates an existing one",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/compute"
+  },
+  {
+    "Id": "Microsoft.Compute/availabilitySets/delete",
+    "Target": "Microsoft.Compute/availabilitySets",
+    "Data": false,
+    "Description": "Deletes the availability set",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/compute"
+  },
+  {
+    "Id": "Microsoft.Compute/disks/read",
+    "Target": "Microsoft.Compute/disks",
+    "Data": false,
+    "Description": "Get the properties of a Disk",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/compute"
+  },
+  {
+    "Id": "Microsoft.Compute/disks/write",
+    "Target": "Microsoft.Compute/disks",
+    "Data": false,
+    "Description": "Creates a new Disk or updates an existing one",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/compute"
+  },
+  {
+    "Id": "Microsoft.Compute/disks/delete",
+    "Target": "Microsoft.Compute/disks",
+    "Data": false,
+    "Description": "Deletes the Disk",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/compute"
+  },
+  {
+    "Id": "Microsoft.Compute/virtualMachines/read",
+    "Target": "Microsoft.Compute/virtualMachines",
+    "Data": false,
+    "Description": "Get the properties of a virtual machine",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/compute"
+  },
+  {
+    "Id": "Microsoft.Compute/virtualMachines/write",
+    "Target": "Microsoft.Compute/virtualMachines",
+    "Data": false,
+    "Description": "Creates a new virtual machine or updates an existing virtual machine",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/compute"
+  },
+  {
+    "Id": "Microsoft.Compute/virtualMachines/delete",
+    "Target": "Microsoft.Compute/virtualMachines",
+    "Data": false,
+    "Description": "Deletes the virtual machine",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/compute"
+  },
+  {
+    "Id": "Microsoft.Compute/virtualMachines/start/action",
+    "Target": "Microsoft.Compute/virtualMachines",
+    "Data": false,
+    "Description": "Starts the virtual machine",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/compute"
+  },
+  {
+    "Id": "Microsoft.Compute/virtualMachines/powerOff/action",
+    "Target": "Microsoft.Compute/virtualMachines",
+    "Data": false,
+    "Description": "Powers off the virtual machine. Note that the virtual machine will continue to be billed.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/compute"
+  },
+  {
+    "Id": "Microsoft.Compute/virtualMachines/restart/action",
+    "Target": "Microsoft.Compute/virtualMachines",
+    "Data": false,
+    "Description": "Restarts the virtual machine",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/compute"
+  },
+  {
+    "Id": "Microsoft.Compute/virtualMachines/deallocate/action",
+    "Target": "Microsoft.Compute/virtualMachines",
+    "Data": false,
+    "Description": "Powers off the virtual machine and releases the compute resources",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/compute"
+  },
+  {
+    "Id": "Microsoft.Network/networkInterfaces/read",
+    "Target": "Microsoft.Network/networkInterfaces",
+    "Data": false,
+    "Description": "Gets a network interface definition.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/networking"
+  },
+  {
+    "Id": "Microsoft.Network/networkInterfaces/write",
+    "Target": "Microsoft.Network/networkInterfaces",
+    "Data": false,
+    "Description": "Creates a network interface or updates an existing network interface.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/networking"
+  },
+  {
+    "Id": "Microsoft.Network/networkInterfaces/delete",
+    "Target": "Microsoft.Network/networkInterfaces",
+    "Data": false,
+    "Description": "Deletes a network interface",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/networking"
+  },
+  {
+    "Id": "Microsoft.Network/networkSecurityGroups/read",
+    "Target": "Microsoft.Network/networkSecurityGroups",
+    "Data": false,
+    "Description": "Gets a network security group definition",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/networking"
+  },
+  {
+    "Id": "Microsoft.Network/networkSecurityGroups/write",
+    "Target": "Microsoft.Network/networkSecurityGroups",
+    "Data": false,
+    "Description": "Creates a network security group or updates an existing network security group",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/networking"
+  },
+  {
+    "Id": "Microsoft.Network/networkSecurityGroups/delete",
+    "Target": "Microsoft.Network/networkSecurityGroups",
+    "Data": false,
+    "Description": "Deletes a network security group",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/networking"
+  },
+  {
+    "Id": "Microsoft.Network/publicIPAddresses/read",
+    "Target": "Microsoft.Network/publicIPAddresses",
+    "Data": false,
+    "Description": "Gets a public IP address definition.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/networking"
+  },
+  {
+    "Id": "Microsoft.Network/publicIPAddresses/write",
+    "Target": "Microsoft.Network/publicIPAddresses",
+    "Data": false,
+    "Description": "Creates a public IP address or updates an existing public IP address.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/networking"
+  },
+  {
+    "Id": "Microsoft.Network/publicIPAddresses/delete",
+    "Target": "Microsoft.Network/publicIPAddresses",
+    "Data": false,
+    "Description": "Deletes a public IP address.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/networking"
+  },
+  {
+    "Id": "Microsoft.Network/virtualNetworks/read",
+    "Target": "Microsoft.Network/virtualNetworks",
+    "Data": false,
+    "Description": "Get the virtual network definition",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/networking"
+  },
+  {
+    "Id": "Microsoft.Network/virtualNetworks/write",
+    "Target": "Microsoft.Network/virtualNetworks",
+    "Data": false,
+    "Description": "Creates a virtual network or updates an existing virtual network",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/networking"
+  },
+  {
+    "Id": "Microsoft.Network/virtualNetworks/delete",
+    "Target": "Microsoft.Network/virtualNetworks",
+    "Data": false,
+    "Description": "Deletes a virtual network",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/networking"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/blobServices/read",
+    "Target": "Microsoft.Storage/storageAccounts/blobServices",
+    "Data": false,
+    "Description": "read blobServices properties.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/fileServices/read",
+    "Target": "Microsoft.Storage/storageAccounts/fileServices",
+    "Data": false,
+    "Description": "read fileServices properties.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/fileServices/write",
+    "Target": "Microsoft.Storage/storageAccounts/fileServices",
+    "Data": false,
+    "Description": "write fileServices properties.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/blobServices/write",
+    "Target": "Microsoft.Storage/storageAccounts/blobServices",
+    "Data": false,
+    "Description": "Set blob service properties.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/delete",
+    "Target": "Microsoft.Storage/storageAccounts",
+    "Data": false,
+    "Description": "Deletes an existing storage account.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/read",
+    "Target": "Microsoft.Storage/storageAccounts",
+    "Data": false,
+    "Description": "Returns the list of storage accounts or gets the properties for the specified storage account.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/write",
+    "Target": "Microsoft.Storage/storageAccounts",
+    "Data": false,
+    "Description": "Creates a storage account with the specified parameters or update the properties or tags or adds custom domain for the specified storage account.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read",
+    "Target": "Microsoft.Storage/storageAccounts/blobServices/containers/blobs",
+    "Data": true,
+    "Description": "Returns a blob or a list of blobs",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/write",
+    "Target": "Microsoft.Storage/storageAccounts/blobServices/containers/blobs",
+    "Data": true,
+    "Description": "Returns the result of writing a blob",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/delete",
+    "Target": "Microsoft.Storage/storageAccounts/blobServices/containers/blobs",
+    "Data": true,
+    "Description": "Returns the result of deleting a blob",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Insights/Metrics/Read",
+    "Target": "Microsoft.Insights/Metrics",
+    "Data": false,
+    "Description": "Read metrics",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/monitor"
+  },
+  {
+    "Id": "Microsoft.Insights/Metrics/Write",
+    "Target": "Microsoft.Insights/Metrics",
+    "Data": true,
+    "Description": "Write metrics",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/monitor"
+  },
+  {
+    "Id": "Microsoft.Authorization/denyAssignments/read",
+    "Target": "Microsoft.Authorization/denyAssignments",
+    "Data": false,
+    "Description": "Get information about a deny assignment.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance"
+  },
+  {
+    "Id": "Microsoft.Authorization/denyAssignments/write",
+    "Target": "Microsoft.Authorization/denyAssignments",
+    "Data": false,
+    "Description": "Create a deny assignment at the specified scope.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance"
+  },
+  {
+    "Id": "Microsoft.Authorization/denyAssignments/delete",
+    "Target": "Microsoft.Authorization/denyAssignments",
+    "Data": false,
+    "Description": "Delete a deny assignment at the specified scope.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance"
+  },
+  {
+    "Id": "Microsoft.Authorization/permissions/read",
+    "Target": "Microsoft.Authorization/permissions",
+    "Data": false,
+    "Description": "Lists all the permissions the caller has at a given scope.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance"
+  },
+  {
+    "Id": "Microsoft.Authorization/roleDefinitions/read",
+    "Target": "Microsoft.Authorization/roleDefinitions",
+    "Data": false,
+    "Description": "Get information about a role definition.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance"
+  },
+  {
+    "Id": "Microsoft.Authorization/roleDefinitions/write",
+    "Target": "Microsoft.Authorization/roleDefinitions",
+    "Data": false,
+    "Description": "Create or update a custom role definition with specified permissions and assignable scopes.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance"
+  },
+  {
+    "Id": "Microsoft.Authorization/roleDefinitions/delete",
+    "Target": "Microsoft.Authorization/roleDefinitions",
+    "Data": false,
+    "Description": "Delete the specified custom role definition.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance"
+  },
+  {
+    "Id": "Microsoft.RecoveryServices/Vaults/backupFabrics/protectionContainers/protectedItems/delete",
+    "Target": "Microsoft.RecoveryServices/Vaults/backupFabrics/protectionContainers/protectedItems",
+    "Data": false,
+    "Description": "Deletes Protected Item",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance"
+  },
+  {
+    "Id": "Microsoft.RecoveryServices/Vaults/backupFabrics/protectionContainers/protectedItems/read",
+    "Target": "Microsoft.RecoveryServices/Vaults/backupFabrics/protectionContainers/protectedItems",
+    "Data": false,
+    "Description": "Returns object details of the Protected Item",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance"
+  },
+  {
+    "Id": "Microsoft.RecoveryServices/Vaults/backupFabrics/protectionContainers/protectedItems/write",
+    "Target": "Microsoft.RecoveryServices/Vaults/backupFabrics/protectionContainers/protectedItems",
+    "Data": false,
+    "Description": "Create a backup Protected Item",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance"
+  },
+  {
+    "Id": "Microsoft.Resources/deployments/read",
+    "Target": "Microsoft.Resources/deployments",
+    "Data": false,
+    "Description": "Gets or lists deployments.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance"
+  },
+  {
+    "Id": "Microsoft.Resources/deployments/write",
+    "Target": "Microsoft.Resources/deployments",
+    "Data": false,
+    "Description": "Creates or updates an deployment.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance"
+  },
+  {
+    "Id": "Microsoft.Resources/deployments/delete",
+    "Target": "Microsoft.Resources/deployments",
+    "Data": false,
+    "Description": "Deletes a deployment.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance"
+  },
+  {
+    "Id": "Microsoft.Resources/deployments/cancel/action",
+    "Target": "Microsoft.Resources/deployments",
+    "Data": false,
+    "Description": "Cancels a deployment.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance"
+  },
+  {
+    "Id": "Microsoft.Resources/deployments/validate/action",
+    "Target": "Microsoft.Resources/deployments",
+    "Data": false,
+    "Description": "Validates a deployment.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance"
+  },
+  {
+    "Id": "Microsoft.Resources/deployments/whatIf/action",
+    "Target": "Microsoft.Resources/deployments",
+    "Data": false,
+    "Description": "Predicts template deployment changes.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance"
+  },
+  {
+    "Id": "Microsoft.Resources/deployments/operations/read",
+    "Target": "Microsoft.Resources/deployments/operations",
+    "Data": false,
+    "Description": "Gets or lists deployment operations.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance"
+  },
+  {
+    "Id": "Microsoft.Resources/subscriptions/resourcegroups/resources/read",
+    "Target": "Microsoft.Resources/subscriptions/resourcegroups/resources",
+    "Data": false,
+    "Description": "Gets the resources for the resource group.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance"
+  },
+  {
+    "Id": "Microsoft.Resources/subscriptions/resources/read",
+    "Target": "Microsoft.Resources/subscriptions/resources",
+    "Data": false,
+    "Description": "Gets resources of a subscription.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance"
+  },
+  {
+    "Id": "Microsoft.Resources/tags/read",
+    "Target": "Microsoft.Resources/tags",
+    "Data": false,
+    "Description": "Gets all the tags on a resource.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance"
+  },
+  {
+    "Id": "Microsoft.Resources/tags/write",
+    "Target": "Microsoft.Resources/tags",
+    "Data": false,
+    "Description": "Updates the tags on a resource by replacing or merging existing tags with a new set of tags, or removing existing tags.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance"
+  },
+  {
+    "Id": "Microsoft.Resources/tags/delete",
+    "Target": "Microsoft.Resources/tags",
+    "Data": false,
+    "Description": "Removes all the tags on a resource.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance"
+  },
+  {
+    "Id": "Microsoft.Network/networkInterfaces/join/action",
+    "Target": "Microsoft.Network/networkInterfaces",
+    "Data": false,
+    "Description": "Joins a Virtual Machine to a network interface. Not Alertable.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/networking"
+  },
+  {
+    "Id": "Microsoft.Network/networkSecurityGroups/join/action",
+    "Target": "Microsoft.Network/networkSecurityGroups",
+    "Data": false,
+    "Description": "Joins a network security group. Not Alertable.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/networking"
+  },
+  {
+    "Id": "Microsoft.Network/networkSecurityGroups/securityRules/read",
+    "Target": "Microsoft.Network/networkSecurityGroups/securityRules",
+    "Data": false,
+    "Description": "Gets a security rule definition",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/networking"
+  },
+  {
+    "Id": "Microsoft.Network/networkSecurityGroups/securityRules/write",
+    "Target": "Microsoft.Network/networkSecurityGroups/securityRules",
+    "Data": false,
+    "Description": "Creates a security rule or updates an existing security rule",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/networking"
+  },
+  {
+    "Id": "Microsoft.Network/networkSecurityGroups/securityRules/delete",
+    "Target": "Microsoft.Network/networkSecurityGroups/securityRules",
+    "Data": false,
+    "Description": "Deletes a security rule",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/networking"
+  },
+  {
+    "Id": "Microsoft.Network/publicIPAddresses/join/action",
+    "Target": "Microsoft.Network/publicIPAddresses",
+    "Data": false,
+    "Description": "Joins a public IP address. Not Alertable.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/networking"
+  },
+  {
+    "Id": "Microsoft.Network/virtualNetworks/peer/action",
+    "Target": "Microsoft.Network/virtualNetworks",
+    "Data": false,
+    "Description": "Peers a virtual network with another virtual network",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/networking"
+  },
+  {
+    "Id": "Microsoft.Network/virtualNetworks/join/action",
+    "Target": "Microsoft.Network/virtualNetworks",
+    "Data": false,
+    "Description": "Joins a virtual network. Not Alertable.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/networking"
+  },
+  {
+    "Id": "Microsoft.Network/virtualNetworks/subnets/read",
+    "Target": "Microsoft.Network/virtualNetworks/subnets",
+    "Data": false,
+    "Description": "Gets a virtual network subnet definition",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/networking"
+  },
+  {
+    "Id": "Microsoft.Network/virtualNetworks/subnets/write",
+    "Target": "Microsoft.Network/virtualNetworks/subnets",
+    "Data": false,
+    "Description": "Creates a virtual network subnet or updates an existing virtual network subnet",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/networking"
+  },
+  {
+    "Id": "Microsoft.Network/virtualNetworks/subnets/delete",
+    "Target": "Microsoft.Network/virtualNetworks/subnets",
+    "Data": false,
+    "Description": "Deletes a virtual network subnet",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/networking"
+  },
+  {
+    "Id": "Microsoft.Network/virtualNetworks/subnets/join/action",
+    "Target": "Microsoft.Network/virtualNetworks/subnets",
+    "Data": false,
+    "Description": "Joins a virtual network. Not Alertable.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/networking"
+  },
+  {
+    "Id": "Microsoft.Network/virtualNetworks/subnets/joinViaServiceEndpoint/action",
+    "Target": "Microsoft.Network/virtualNetworks/subnets",
+    "Data": false,
+    "Description": "Join a resource to this subnet through a service endpoint.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/networking"
+  },
+  {
+    "Id": "Microsoft.Network/virtualNetworks/virtualNetworkPeerings/read",
+    "Target": "Microsoft.Network/virtualNetworks/virtualNetworkPeerings",
+    "Data": false,
+    "Description": "Gets a virtual network peering definition",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/networking"
+  },
+  {
+    "Id": "Microsoft.Network/virtualNetworks/virtualNetworkPeerings/write",
+    "Target": "Microsoft.Network/virtualNetworks/virtualNetworkPeerings",
+    "Data": false,
+    "Description": "Creates a virtual network peering or updates an existing virtual network peering",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/networking"
+  },
+  {
+    "Id": "Microsoft.Network/virtualNetworks/virtualNetworkPeerings/delete",
+    "Target": "Microsoft.Network/virtualNetworks/virtualNetworkPeerings",
+    "Data": false,
+    "Description": "Deletes a virtual network peering",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/networking"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/listkeys/action",
+    "Target": "Microsoft.Storage/storageAccounts",
+    "Data": false,
+    "Description": "Returns the access keys for the specified storage account.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/regeneratekey/action",
+    "Target": "Microsoft.Storage/storageAccounts",
+    "Data": false,
+    "Description": "Regenerates the access keys for the specified storage account.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/blobServices/containers/write",
+    "Target": "Microsoft.Storage/storageAccounts/blobServices/containers",
+    "Data": false,
+    "Description": "Returns the result of patch blob container",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/blobServices/containers/delete",
+    "Target": "Microsoft.Storage/storageAccounts/blobServices/containers",
+    "Data": false,
+    "Description": "Returns the result of deleting a container",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/blobServices/containers/read",
+    "Target": "Microsoft.Storage/storageAccounts/blobServices/containers",
+    "Data": false,
+    "Description": "Returns a container",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/add/action",
+    "Target": "Microsoft.Storage/storageAccounts/blobServices/containers/blobs",
+    "Data": true,
+    "Description": "Returns the result of adding blob content",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/move/action",
+    "Target": "Microsoft.Storage/storageAccounts/blobServices/containers/blobs",
+    "Data": true,
+    "Description": "Moves the blob from one path to another",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
+    "Id": "Microsoft.Insights/DiagnosticSettings/Write",
+    "Target": "Microsoft.Insights/DiagnosticSettings",
+    "Data": false,
+    "Description": "Create or update a resource diagnostic setting",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/monitor"
+  },
+  {
+    "Id": "Microsoft.Insights/DiagnosticSettings/Delete",
+    "Target": "Microsoft.Insights/DiagnosticSettings",
+    "Data": false,
+    "Description": "Delete a resource diagnostic setting",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/monitor"
+  },
+  {
+    "Id": "Microsoft.Insights/DiagnosticSettings/Read",
+    "Target": "Microsoft.Insights/DiagnosticSettings",
+    "Data": false,
+    "Description": "Read a resource diagnostic setting",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/monitor"
+  },
+  {
+    "Id": "Microsoft.Compute/availabilitySets/vmSizes/read",
+    "Target": "Microsoft.Compute/availabilitySets/vmSizes",
+    "Data": false,
+    "Description": "List available sizes for creating or updating a virtual machine in the availability set",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/compute"
+  },
+  {
+    "Id": "Microsoft.Compute/locations/vmSizes/read",
+    "Target": "Microsoft.Compute/locations/vmSizes",
+    "Data": false,
+    "Description": "Lists available virtual machine sizes in a location",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/compute"
+  },
+  {
+    "Id": "Microsoft.Compute/locations/usages/read",
+    "Target": "Microsoft.Compute/locations/usages",
+    "Data": false,
+    "Description": "Gets service limits and current usage quantities for the subscription's compute resources in a location",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/compute"
+  },
+  {
+    "Id": "Microsoft.Insights/eventtypes/values/Read",
+    "Target": "Microsoft.Insights/eventtypes/values",
+    "Data": false,
+    "Description": "Read Activity Log events",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/monitor"
+  },
+  {
+    "Id": "Microsoft.Compute/virtualMachines/instanceView/read",
+    "Target": "Microsoft.Compute/virtualMachines",
+    "Data": false,
+    "Description": "Read runtime status for the VM and its resources.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/compute"
+  },
+  {
+    "Id": "Microsoft.Network/networkInterfaces/effectiveNetworkSecurityGroups/action",
+    "Target": "Microsoft.Network/networkInterfaces",
+    "Data": false,
+    "Description": "Retrieve effective network security groups for an interface.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/networking"
+  }
+]

@@ -1,0 +1,37 @@
+@page "/traffic"
+@model TrafficModel
+@{ ViewData["Title"]="Evaluate traffic"; }
+<h1>AzureScope simulator · Evaluate traffic</h1>
+<p>Select two VM interfaces or two hypothetical endpoints. Guest services are not simulated. This checks modeled routes and policies. Only direct peerings are modeled. Responses represent one exchange. No devices are created or packets sent.</p>
+<form method="post" class="wizard-content">
+    @foreach(var side in new[]{"Source","Destination"}){
+        var source=side=="Source";
+        var subnet=source?Model.Packet.SourceSubnet:Model.Packet.DestinationSubnet;
+        <h2>@side</h2>
+        <div class="field"><label for="@(side)Nic">VM / Network interface</label><select name="@(side)Nic" id="@(side)Nic" data-endpoint="@side">
+        <option value="">Hypothetical subnet endpoint</option>
+        @foreach(var nic in Model.Items.OfType<Nic>().Where(n=>n.ParentId!=null)){
+            var vm=Model.Items.OfType<VirtualMachine>().Single(x=>x.Id==nic.ParentId);
+            <option value="@nic.Id" selected="@(nic.Id==(source?Model.SourceNic:Model.DestinationNic))">@vm.Name / @nic.Name · @nic.PrivateIp · @vm.Power</option>
+        }</select></div>
+        <div id="@(side)Fields">
+        <div class="field"><label for="@side">Virtual network</label><select id="@side"><option value="">Select a virtual network</option>
+        @foreach(var v in Model.Networks){<option selected="@v.Subnets.Any(s=>s.Id==subnet)" value="@v.Id">@v.Name (@v.Group.Name)</option>}</select></div>
+        <div class="field"><label for="@(side)Subnet">Subnet</label><select id="@(side)Subnet" name="Packet.@(side)Subnet" data-parent="@side"><option value="">Select a subnet</option>
+        @foreach(var s in Model.Networks.SelectMany(v=>v.Subnets)){<option data-owner="@s.ParentId" selected="@(s.Id==subnet)" value="@s.Id">@s.Name (@s.Prefix)</option>}</select></div>
+        <div class="field"><label for="@(side)IP">IPv4 address</label><input id="@(side)IP" name="Packet.@side" value="@(source?Model.Packet.Source:Model.Packet.Destination)" required/></div></div>
+        <div class="field"><label for="@(side)Port">Port (TCP/UDP)</label><input type="number" min="0" max="65535" id="@(side)Port" name="Packet.@(side)Port" value="@(source?Model.Packet.SourcePort:Model.Packet.DestinationPort)"/></div>
+    }
+    <div class="field"><label asp-for="Packet.Protocol">Protocol</label><select asp-for="Packet.Protocol"><option>TCP</option><option>UDP</option><option>ICMP</option></select></div>
+    <button class="primary" name="response" value="false">New connection</button>
+    <button name="response" value="true">Evaluate connection and response</button>
+</form>
+@if(Model.Error!=null){<p role="alert">@Model.Error</p>}
+@if(Model.Evaluation is Result result){
+    <h2>Modeled result · @result.Outcome</h2><p>@result.Topology</p>
+    @foreach(var (d,layer) in (result.Layers??[]).Zip(new[]{"Source NIC","Source subnet","Destination subnet","Destination NIC"})){
+        <p>@layer · @d.Direction · @d.Nsg @d.Rule @d.Priority · @d.Result · @d.Explanation</p>
+    }
+    @if(Model.ResponseFlow is Result reply){<h2>Response · @reply.Outcome</h2><p>@reply.Topology</p>}
+}
+<script src="/js/network.js" defer></script>

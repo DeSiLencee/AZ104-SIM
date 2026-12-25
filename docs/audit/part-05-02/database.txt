@@ -1,0 +1,12 @@
+202612170001_ResourceManagement|10.0.16
+202612180001_Networking|10.0.16
+20261218000200_Compute|10.0.16
+rg-unrelated
+Microsoft.Compute/disks/delete|Succeeded|2
+Microsoft.Compute/virtualMachines/delete|Succeeded|1
+Microsoft.Network/networkInterfaces/delete|Succeeded|1
+Microsoft.Network/networkSecurityGroups/delete|Succeeded|2
+Microsoft.Network/publicIPAddresses/delete|Succeeded|1
+Microsoft.Network/virtualNetworks/delete|Succeeded|2
+Microsoft.Resources/subscriptions/resourceGroups/delete|Succeeded|1
+ok

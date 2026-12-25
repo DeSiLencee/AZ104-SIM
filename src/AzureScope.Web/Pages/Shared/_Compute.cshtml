@@ -1,0 +1,182 @@
+@model ComputeModel
+@inject PortalInventory Inventory
+@{
+    var r=Model.Item;
+    var tab=Model.Section;
+    var p=Model.Input;
+    var owner=Model.Items.FirstOrDefault(x=>x.Id==r.ParentId);
+    var children=Model.Items.Where(x=>x.ParentId==r.Id).ToList();
+    var compatible=Model.Items.Where(x=>x.Location==r.Location && x.Group.SubscriptionId==r.Group.SubscriptionId).ToList();
+    var primary=r as Nic??children.OfType<Nic>().FirstOrDefault(x=>x.Primary);
+    var associated=Model.Items.OfType<Nic>().SingleOrDefault(x=>x.PublicId==r.Id);
+    var vnet=Model.Networks.FirstOrDefault(v=>v.Subnets.Any(s=>s.Id==primary?.SubnetId));
+    var subnet=vnet?.Subnets.FirstOrDefault(s=>s.Id==primary?.SubnetId);
+    var address=Model.Items.OfType<PublicIp>().FirstOrDefault(ip=>ip.Id==primary?.PublicId);
+    var seePower = r is VirtualMachine && await Inventory.Can(r.Id, PortalInventory.InstanceView);
+    var tags=(Model.Tags,true);
+    var data=(p,compatible,false);
+}
+<form method="post" asp-antiforgery="true" action="@Model.Tab(tab)" class="compute">
+<input type="hidden" name="Input.Version" value="@p.Version"/>
+@if(Model.Error!=null){<p role="alert" class="availability validation-error">@Model.Error</p>}
+@if(tab=="Delete"){
+    <p>Confirm deletion of <strong>@r.Name</strong>. This cannot be undone.</p>
+    @if(r is VirtualMachine){
+        <table><thead><tr><th>Resource</th><th>Type</th><th>Action</th></tr></thead><tbody>
+        @foreach(var c in children){
+            <tr><td>@c.Name</td><td>@c.Type</td><td>@(c.DeleteWithVm?"Delete":"Retain")</td></tr>
+            @if(c is Nic a && Model.Items.FirstOrDefault(x=>x.Id==a.PublicId) is PublicIp pub){
+                <tr><td>@pub.Name</td><td>@pub.Type</td><td>@(a.DeleteWithVm && pub.DeleteWithVm?"Delete":"Retain")</td></tr>
+            }
+        }</tbody></table>
+        <p>Network security groups and virtual networks are retained.</p>
+    }
+    @if(r is VirtualMachine && !Inventory.Operator && children.Count > 0){<p class="availability">Deleting a VM with dependent resources requires Training Operator until provider cleanup permissions are verified.</p>}
+    <label>Type the resource name to confirm<input name="Input.Confirm" autocomplete="off" required/></label>
+    <button class="danger" name="action" value="Delete" disabled="@(!await Inventory.Can(r.Id,r.Provider + "/delete") || r is VirtualMachine && !Inventory.Operator && children.Count > 0)">Delete</button> <a href="@r.Route">Cancel</a>
+}
+else if(tab=="Tags"){
+    <partial name="_TagFields" model="tags"/><button class="primary" name="action" value="Tags" disabled="@(!await Inventory.Can(r.Id,r.Provider + "/write"))">Apply</button>
+}
+else if(tab=="Activity log"){
+    @foreach(var e in Model.Events){<details class="event"><summary>@e.TimestampUtc.ToString("u") · @e.Operation · @e.Status</summary>@e.Detail</details>}
+}
+else if(tab=="Deployments"){
+    @foreach(var d in Model.Deployments){<p>@d.Name · @d.ProvisioningState · @d.TimestampUtc.ToString("u")</p>}
+}
+else if(r is StorageAccount){
+    <partial name="_Storage" model="Model"/>
+}
+else if(tab is "Overview" or "Properties" or "Availability + scaling"){
+    @if(tab=="Overview"){
+        <div class="command-bar">
+        @if(r is VirtualMachine machine){
+        if(!seePower || machine.Power!="Running"){<button name="action" value="Start" disabled="@(!await Inventory.Can(r.Id, ApplicationOperations.Primary("Compute", "Start")!))">▷ Start</button>}
+        if(!seePower || machine.Power=="Running"){<button name="action" value="Restart" disabled="@(!await Inventory.Can(r.Id, ApplicationOperations.Primary("Compute", "Restart")!))" data-confirm="Restart this virtual machine?">↻ Restart</button>}
+        if(!seePower || machine.Power!=ComputeService.Free){<button name="action" value="Stop" disabled="@(!await Inventory.Can(r.Id, ApplicationOperations.Primary("Compute", "Stop")!))" data-confirm="Stop and deallocate this virtual machine?">□ Stop</button>}
+        if(!seePower || machine.Power=="Running"){<button name="action" value="Shutdown" disabled="@(!await Inventory.Can(r.Id, ApplicationOperations.Primary("Compute", "Shutdown")!))" data-confirm="Simulate guest shutdown and keep compute allocated?">Simulator · Guest shutdown</button>}
+        }
+        <a href="@Model.Tab("Delete")">Delete</a><a href="@r.Route">Refresh</a>
+        </div>
+        <h2>Essentials</h2>
+    }
+    <dl class="essentials compute-summary">
+    <dt>Resource group</dt><dd><a href="/resource-groups/@r.GroupId">@r.Group.Name</a></dd>
+    @if(r is VirtualMachine vm){<dt>Status</dt><dd>@(seePower ? vm.Power : "Unavailable")</dd>}
+    <dt>Location</dt><dd>@RegionCatalog.Display(r.Location)</dd>
+    <dt>Subscription</dt><dd>@Model.Subscription</dd>
+    <dt>Subscription ID</dt><dd>@r.Group.SubscriptionId</dd>
+    <dt>Provisioning state</dt><dd>Succeeded <span class="muted">(simulated immediately)</span></dd>
+    @if(r is VirtualMachine v){
+        <dt>Operating system</dt><dd>@ComputeCatalog.GetImage(v.Image).Label</dd>
+        <dt>Computer name</dt><dd>@v.Name</dd>
+        <dt>Size</dt><dd><a href="@Model.Tab("Size")">@v.Size</a></dd>
+        <dt>Security type</dt><dd>Standard · x64 Gen2</dd>
+        <dt>Authentication</dt><dd>@v.Authentication · simulation only</dd>
+    }
+    @if(owner!=null){<dt>@owner.Type</dt><dd><a href="@owner.Route">@owner.Name</a></dd>}
+    @if(r is ManagedDisk disk){
+        <dt>Disk state</dt><dd>@(r.ParentId==null?"Unattached":"Attached")</dd>
+        <dt>Size</dt><dd>@disk.GiB GiB · @disk.Storage</dd>
+        <dt>OS type</dt><dd>@(disk.Os??"Data disk")</dd>
+        <dt>Encryption</dt><dd>Platform-managed key (training configuration)</dd>
+    }
+    @if(primary!=null){
+        <dt>Virtual network/subnet</dt><dd><a href="@vnet?.Route">@vnet?.Name / @subnet?.Name</a></dd>
+        <dt>Private IP address</dt><dd>@primary.PrivateIp (@(primary.Static?"Static":"Dynamic"))</dd>
+        <dt>Public IP address</dt><dd>@if(address!=null){<a href="@address.Route">@address.Address (simulated)</a>}else{<span>None</span>}</dd>
+        <dt>Accelerated networking</dt><dd>@(primary.Accelerated?"Enabled":"Disabled") · configuration only</dd>
+        <dt>Network security group</dt><dd>@(Model.Networks.FirstOrDefault(x=>x.Id==primary.NsgId)?.Name??"None")</dd>
+    }
+    @if(r is PublicIp pub){
+        <dt>IP address</dt><dd>@pub.Address (simulated)</dd><dt>SKU</dt><dd>Standard · IPv4 · Static</dd>
+        <dt>Associated to</dt><dd>@if(associated!=null){<a href="@associated.Route">@associated.Name</a>}else{<span>None</span>}</dd>
+    }
+    @if(r is AvailabilitySet av){
+        <dt>Fault domains</dt><dd>@av.FaultDomains</dd><dt>Update domains</dt><dd>@av.UpdateDomains</dd>
+        <dt>Managed disks</dt><dd>Yes</dd><dt>Virtual machines</dt><dd>@children.Count</dd>
+    }
+    @if(r is not (AvailabilitySet or Nic)){<dt>Availability zone</dt><dd>@(r.Zone==0?r is PublicIp && ComputeCatalog.Zones(r.Location)>0?"Zone-redundant":"—":r.Zone.ToString())</dd>}
+    <dt>Tags</dt><dd><a href="@Model.Tab("Tags")">Edit</a> @string.Join(", ",r.Tags.Select(t=>t.Name+"="+t.Value))</dd>
+    <dt>Resource ID</dt><dd>@r.ArmId</dd>
+    </dl>
+    @if(r is VirtualMachine){<p>In Azure, running and stopped (allocated) VMs incur compute charges. Deallocation ends compute charges. Disks and public IP resources may still incur charges. AzureScope costs nothing.</p><a href="/traffic">Simulator · Evaluate traffic</a>}
+}
+else if(tab=="Virtual machines"){
+    @foreach(var m in children){<p><a href="@m.Route">@m.Name</a></p>}
+    <p>Fault domains separate shared infrastructure failure risks. Update domains group machines for planned restarts. Placement is logical only.</p>
+}
+else if(tab=="Size"){
+    <p>Deallocate before resizing in this training profile. Real capacity and pricing are unavailable.</p>
+    <input type="search" id="size-search" placeholder="Search by size" aria-label="Search by size"/>
+    <table><thead><tr><th>VM size</th><th>vCPUs</th><th>Memory (GiB)</th><th>Data disks</th><th>NICs</th></tr></thead><tbody>
+    @foreach(var s in ComputeCatalog.Sizes){
+        <tr data-size="@s.Name"><td><label><input type="radio" name="Input.Size" value="@s.Name" checked="@(((VirtualMachine)r).Size==s.Name)"/> @s.Name</label></td>
+        <td>@s.Cpu</td><td>@s.Memory</td><td>@s.Disks</td><td>@s.Nics</td></tr>
+    }</tbody></table><button class="primary" name="action" value="Resize" disabled="@(!await Inventory.Can(r.Id, ApplicationOperations.Primary("Compute", "Resize")!))" data-confirm="Resize this virtual machine?">Resize</button>
+}
+else if(tab=="Disks"){
+    <table><thead><tr><th>LUN</th><th>Name</th><th>Size (GiB)</th><th>Disk type</th><th>Host caching</th><th>Delete with VM</th><th></th></tr></thead><tbody>
+    @foreach(var d in children.OfType<ManagedDisk>().OrderBy(d=>d.Lun)){
+        <tr><td>@(d.Lun?.ToString()??"OS")</td><td><a href="@d.Route">@d.Name</a></td><td>@d.GiB</td><td>@d.Storage</td><td>@d.Cache</td><td>@(d.DeleteWithVm?"Yes":"No")</td>
+        <td>@if(d.Os==null){<button name="action" value="DetachDisk" disabled="@(!Inventory.Operator)" data-target="@d.Id" data-confirm="Detach this disk and retain it?">Detach</button>}</td></tr>
+    }</tbody></table>
+    <h3>Data disks</h3><partial name="_DataDisk" model="data"/><button name="action" value="AttachDisk" disabled="@(!Inventory.Operator)" title="@(!Inventory.Operator ? "Linked disk permissions require Training Operator." : null)" class="primary">Save</button>
+}
+else if(tab=="Size + performance"){
+    <p>Current size · @(((ManagedDisk)r).GiB) GiB. Deallocate the attached VM first. Expanding the managed disk does not extend the guest filesystem.</p>
+    <label>Custom disk size (GiB)<input asp-for="Input.GiB"/></label>
+    <button class="primary" name="action" value="Expand" disabled="@(!await Inventory.Can(r.Id, ApplicationOperations.Primary("Compute", "Expand")!))" data-confirm="Expand this disk? Shrinking is unsupported.">Resize</button>
+}
+else if(tab=="Networking"){
+    <table><thead><tr><th>Network interface</th><th>Private IP</th><th>Type</th><th></th></tr></thead><tbody>
+    @foreach(var n in children.OfType<Nic>()){
+        <tr><td><a href="@n.Route">@n.Name</a></td><td>@n.PrivateIp</td><td>@(n.Primary?"Primary":"Secondary")</td>
+        <td>@if(!n.Primary){<button name="action" value="DetachNic" disabled="@(!Inventory.Operator)" data-target="@n.Id" data-confirm="Detach this network interface?">Detach</button>}</td></tr>
+    }</tbody></table>
+    <p>Deallocate before changing network interfaces. Open an interface to view effective security rules.</p>
+    <label>Attach existing network interface<select name="Input.Target"><option value="">Select an interface</option>
+    @foreach(var n in compatible.OfType<Nic>().Where(n=>n.ParentId==null)){<option value="@n.Id">@n.Name</option>}</select></label>
+    <button class="primary" name="action" value="AttachNic" disabled="@(!await Inventory.Can(r.Id,r.Provider + "/write"))">Attach network interface</button>
+}
+else if(tab=="Network security group"){
+    <label>Network security group<select asp-for="Input.Nsg"><option value="">None</option>
+    @foreach(var sg in Model.Networks.Where(n=>!n.IsVnet && n.Location==r.Location && n.Group.SubscriptionId==r.Group.SubscriptionId)){<option value="@sg.Id">@sg.Name</option>}</select></label>
+    <button name="action" value="Security" class="primary">Save</button>
+}
+else if(tab=="IP configurations"){
+    <h3>ipconfig1 · Primary IPv4</h3>
+    <label>Subnet<select asp-for="Input.Subnet">@foreach(var s in vnet!.Subnets){<option value="@s.Id">@s.Name · @s.Prefix</option>}</select></label>
+    <label>Assignment<select asp-for="Input.Static"><option value="false">Dynamic</option><option value="true">Static</option></select></label>
+    <label data-when="Static" data-is="true">Private IP address<input asp-for="Input.Address"/></label>
+    <label>Public IP address<select asp-for="Input.Public"><option value="">None</option>
+    @foreach(var a in compatible.OfType<PublicIp>()){<option value="@a.Id">@a.Name · @a.Address (simulated)</option>}</select></label>
+    <button class="primary" name="action" value="Ip">Save</button>
+}
+else if(tab=="Configuration"){
+    <p>Standard · Static IPv4 · TEST-NET simulation</p>
+    @if(associated!=null){<p>@associated.Name</p><button class="primary" name="action" value="Disassociate" data-confirm="Disassociate this IP address?">Disassociate</button>}
+    else{
+        <label>Network interface<select name="Input.Target">@foreach(var n in compatible.OfType<Nic>().Where(n=>n.PublicId==null)){<option value="@n.Id">@n.Name</option>}</select></label>
+        <button class="primary" name="action" value="Associate">Associate</button>
+    }
+}
+else if(tab=="Effective security rules"){
+    @if(!await Inventory.Can(r.Id, "Microsoft.Network/networkInterfaces/effectiveNetworkSecurityGroups/action") ||
+        owner != null && !await Inventory.Can(owner.Id, PortalInventory.InstanceView)){<p>Effective security rules are unavailable with the current permissions.</p>}
+    else if(subnet == null || owner is not VirtualMachine {Power:"Running"}){<p>Attach this interface to a running VM to inspect effective security rules.</p>}
+    else{
+        <p>Training approximation · @primary!.Name / @subnet!.Name. Both layers must permit the flow. VirtualNetwork includes eligible direct peers. Internet tag membership may be indeterminate. Load balancer probes are outside scope.</p>
+        @foreach(var layer in new[]{("Network interface",primary.NsgId),("Subnet",subnet.NsgId)}){
+            var group=Model.Networks.FirstOrDefault(g=>g.Id==layer.Item2);
+            <h3>@layer.Item1 · @(group?.Name??"None")</h3>
+            @if(group!=null){
+                <div class="table-wrap"><table><thead><tr><th>Direction</th><th>Name</th><th>Priority</th><th>Source</th><th>Source ports</th><th>Destination</th><th>Port</th><th>Protocol</th><th>Action</th></tr></thead><tbody>
+                @foreach(var rule in group.Rules.OrderBy(x=>x.Direction).ThenBy(x=>x.Priority)){
+                    <tr><td>@rule.Direction</td><td>@rule.Name</td><td>@rule.Priority</td><td>@rule.Source</td><td>@rule.SourcePorts</td><td>@rule.Destination</td><td>@rule.DestinationPorts</td><td>@rule.Protocol</td><td>@rule.Action</td></tr>
+                }</tbody></table></div>
+            }
+        }
+    }
+}
+</form>

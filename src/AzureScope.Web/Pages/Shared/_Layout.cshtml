@@ -1,0 +1,128 @@
+@using AzureScope.Web.Portal
+@using System.Text.Json
+@inject AzureScope.Web.Portal.PortalInventory Inventory
+@inject AzureScope.Simulation.Identity.ICurrentIdentityContext TrainingContext
+@{ var account = TrainingContext.Current; }
+@{
+    var title = ViewData["Title"]?.ToString() ?? "AzureScope";
+    var path = Context.Request.Path.Value ?? "/";
+    var notification = TempData["PortalNotification"] as string;
+    var searchGroups = (await Inventory.Groups()).Select(g => new
+    {
+        g.Name, Route = $"/resource-groups/{g.Id}", Aliases = new[] { g.ArmId.ToLowerInvariant() },
+        ContextLabel = g.SubscriptionId.ToString(), Symbol = "svc-resource-groups"
+    }).Concat((await Inventory.Networks()).Select(n => new {
+        n.Name, n.Route, Aliases = new[]{ n.ArmId.ToLowerInvariant() }, ContextLabel = n.Group.Name+" · "+n.Type,
+        Symbol = n.IsVnet?"svc-virtual-networks":"svc-network-security-groups"
+    })).Concat((await Inventory.Compute()).Select(r=>new {
+        r.Name,r.Route,Aliases=new[]{r.ArmId.ToLowerInvariant()},ContextLabel=r.Group.Name+" · "+r.Type,r.Symbol
+    }));
+    var fixedLinks = new (string Name, string Route, string Icon)[] {
+        ("Create a resource", "/create", "plus"), ("Home", "/", "home"),
+        ("Dashboard", "/dashboard", "dashboard"), ("All services", "/all-services", "grid")
+    };
+    var controls = new (string Label, string Id, string Icon)[] {
+        ("Copilot", "copilot", "help"), ("Cloud Shell", "shell", "terminal"), ("Notifications", "notifications", "bell"),
+        ("Settings", "settings", "settings"), ("Help", "help", "help"),
+        ("Feedback", "feedback", "feedback"), ("Account", "account", "identity")
+    };
+}
+<!DOCTYPE html>
+<html lang="en" data-portal="azure">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>@title | AzureScope</title>
+    <script src="/js/theme.js" asp-append-version="true"></script>
+    <link rel="stylesheet" href="/css/site.css" asp-append-version="true" />
+    <script type="module" src="/js/portal.js" asp-append-version="true"></script>
+    <link rel="stylesheet" href="/css/training-identity.css" asp-append-version="true"/>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="topbar">
+    <button type="button" class="header-button" aria-label="Portal menu" aria-controls="portal-menu" aria-expanded="false" data-panel="portal-menu"><svg aria-hidden="true"><use href="/icons/portal.svg#menu"/></svg></button>
+    <a class="brand" href="/">Azure<span>Scope</span><small title="Unofficial educational simulator">Unofficial simulator</small></a>
+    <div class="global-search" id="global-search">
+        <svg aria-hidden="true"><use href="/icons/portal.svg#search"/></svg>
+        <input type="search" id="search" aria-label="Search resources, services, and docs" placeholder="Search resources, services, and docs (G+/)" aria-controls="search-results" aria-expanded="false" autocomplete="off" />
+        <div id="search-results" class="search-panel" aria-label="Search results" hidden></div>
+    </div>
+    <div class="header-controls">
+        @foreach (var control in controls)
+        {
+            <button type="button" class="header-button" title="@control.Label" aria-label="@control.Label" aria-controls="@control.Id" aria-expanded="false" data-panel="@control.Id">
+                @if (control.Id == "account") { <span class="account-label">@account.Name<small>@account.Label</small></span><span class="avatar">@account.Initial</span> }
+                else if (control.Id == "copilot") { <span>Copilot</span> }
+                else { <svg aria-hidden="true"><use href="/icons/portal.svg#@control.Icon"/></svg> }
+            </button>
+        }
+    </div>
+</header>
+
+<nav id="portal-menu" class="flyout" aria-label="Portal menu" hidden>
+    <div class="panel-heading"><h2>Portal menu</h2><button type="button" data-close aria-label="Close portal menu">«</button></div>
+    @foreach (var link in fixedLinks)
+    {
+        <a href="@link.Route" aria-current="@(path == link.Route ? "page" : null)"><svg aria-hidden="true"><use href="/icons/portal.svg#@link.Icon"/></svg>@link.Name</a>
+    }
+    <h3><span aria-hidden="true">★</span> Favorites</h3>
+    <div id="favorites"></div>
+</nav>
+<main id="main" tabindex="-1">
+    @if (path != "/")
+    {
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+            <a href="/">Home</a><span aria-hidden="true">›</span>
+            @if (ViewData["ParentLabel"] is string parentLabel && ViewData["ParentRoute"] is string parentRoute)
+            {
+                <a href="@parentRoute">@parentLabel</a><span aria-hidden="true">›</span>
+            }
+            <span aria-current="page">@title</span>
+        </nav>
+    }
+    @RenderBody()
+</main>
+@foreach (var control in controls)
+{
+    var heading = control.Id == "settings" ? "Portal settings" : control.Label;
+    <section id="@control.Id" class="utility @(control.Id == "shell" ? "terminal" : "")" aria-labelledby="heading-@control.Id" hidden>
+        <div class="panel-heading"><h2 id="heading-@control.Id">@heading</h2><button type="button" data-close aria-label="Close @heading">×</button></div>
+        @switch (control.Id)
+        {
+            case "copilot":
+            case "feedback":
+                <p>@control.Label is unavailable in this offline simulator.</p>
+                break;
+            case "notifications":
+                <p><a href="/activity-log">More events in the activity log →</a></p>
+                <p id="notification-empty">No notifications.</p>
+                <ul id="notification-items" aria-live="polite"></ul>
+                break;
+            case "settings":
+                <fieldset><legend>Appearance</legend>
+                    <label><input type="radio" name="theme" value="light" /> Light</label>
+                    <label><input type="radio" name="theme" value="dark" /> Dark</label>
+                </fieldset>
+                <fieldset><legend>Portal menu</legend>
+                    <label><input type="checkbox" id="remember-menu" /> Dock the portal menu on desktop</label>
+                    <button type="button" id="restore-training-favorites">Restore training service favorites</button>
+                </fieldset>
+                break;
+            case "shell":
+                <p>Simulated command execution is planned for a future phase. No commands are accepted or executed.</p>
+                break;
+            case "help":
+                <p>Learn Azure navigation without connecting to Azure.</p>
+                <p><a href="https://learn.microsoft.com/en-us/azure/azure-portal/azure-portal-overview" rel="noreferrer">Azure portal documentation (external)</a></p>
+                break;
+            case "account":
+                <partial name="_TrainingAccount" model="(Context.Request.Path + Context.Request.QueryString)"/>
+                break;
+        }
+    </section>
+}
+<script id="portal-catalog" type="application/json">@Html.Raw(JsonSerializer.Serialize(new { services = ServiceCatalog.All, destinations = fixedLinks.Select(x => new { x.Name, x.Route }), trainingFavorites = ServiceCatalog.TrainingFavorites, resources = searchGroups, notification }))</script>
+</body>
+</html>

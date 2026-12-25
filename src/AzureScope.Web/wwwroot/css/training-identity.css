@@ -1,0 +1,19 @@
+.training-account { padding: 4px 0; overflow-wrap: anywhere; }
+.training-account p { margin: 8px 0; }
+.training-account form { margin-top: 10px; }
+.account-label { max-width: 174px; }
+.account-label, .account-label small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.training-entra { max-width: 170px; min-width: 0; position: relative; }
+.training-entra summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.training-entra .training-account { position: absolute; right: 0; top: 26px; width: 290px; z-index: 20; padding: 14px; background: var(--surface, #fff); color: var(--text, #202020); box-shadow: 0 2px 10px #0005; }
+.training-entra .training-account a { color: var(--accent, #005fb8); }
+.training-picker { max-width: 1080px; }
+.training-picker h2 { font-size: 17px; }
+.training-picker .training-account { border-bottom: 1px solid var(--line, #ccc); margin-bottom: 16px; padding-bottom: 16px; }
+.training-picker .training-account > a { display: none; }
+.training-search, .training-pages { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-block: 14px; }
+.training-search input { width: min(340px, 100%); }
+.training-users { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.training-users th, .training-users td { padding: 9px 6px; text-align: left; border-bottom: 1px solid var(--line, #ddd); overflow-wrap: anywhere; }
+.training-users :is(td,th):nth-child(2) { width: 40%; }
+.training-error { color: var(--danger, #b00020); }

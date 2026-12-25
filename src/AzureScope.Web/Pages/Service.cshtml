@@ -1,0 +1,24 @@
+@page "/services/{id}"
+@model AzureScope.Web.Pages.ServiceModel
+@{
+    ViewData["Title"] = Model.Service.Name;
+}
+<h1 class="icon-title"><svg aria-hidden="true"><use href="/icons/portal.svg#@Model.Service.Symbol"/></svg>@Model.Service.Name</h1>
+@if (Model.Service.Status != AzureScope.Web.Portal.Availability.Available)
+{
+    <p class="availability">@(Model.Service.Status == AzureScope.Web.Portal.Availability.Unsupported ? "This service is not supported by the simulator." : "Planned — simulation is not available yet.")</p>
+}
+
+@if (Model.Service.Id == "entra")
+{
+    <partial name="_AzureDirectory" />
+}
+@if (Model.Filter != null)
+{
+    <partial name="_ResourceList" model="@(Model.ResourceList with { Scope = Model.Filter })" />
+}
+@if (Model.Service.Id is "virtual-networks" or "network-security-groups")
+{
+    <p><a href="/traffic">AzureScope simulator · Evaluate traffic</a></p>
+}
+<p><a href="@Model.Service.Documentation" rel="noreferrer">Microsoft Learn documentation (external)</a></p>

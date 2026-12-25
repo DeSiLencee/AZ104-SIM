@@ -1,0 +1,46 @@
+@model ComputeInput
+@{
+    ViewData.TemplateInfo.HtmlFieldPrefix = "Input";
+    var creating = ViewData["CreatingStorage"] is true;
+    var blobs = creating || ViewData["ReadBlobs"] is true;
+    var files = creating || ViewData["ReadFiles"] is true;
+    var readOnlyBlob = !creating && ViewData["WriteBlobs"] is not true;
+    var readOnlyFile = !creating && ViewData["WriteFiles"] is not true;
+    var support = creating ? null : StoragePolicy.Capabilities(Model.Account);
+}
+<p>Enter retention in days. Leave an optional period blank to disable it. This simulator records configuration only.</p>
+@if(!creating && blobs && support?.Blobs == true){
+    <label>Enable soft delete for blobs (1–365 days)<input disabled="@readOnlyBlob" asp-for="Account.BlobDays" min="1" max="365"/></label>
+}
+@if(creating || blobs && support?.Blobs == true){
+    <label data-protection="blob">Enable soft delete for containers (1–365 days)<input disabled="@readOnlyBlob" asp-for="Account.ContainerDays" min="1" max="365"/></label>
+}
+@if(files){
+    <label data-protection="file">Enable soft delete for file shares (1–365 days)<input disabled="@readOnlyFile" asp-for="Account.ShareDays" min="1" max="365"/></label>
+}
+@if(!creating && blobs && (support?.Tracking != true)){
+    <input type="hidden" disabled="@readOnlyBlob" asp-for="Account.ImmutableVersions"/>
+}
+@if(creating || (blobs && support?.Tracking == true)){
+    <fieldset disabled="@readOnlyBlob" data-protection="tracking">
+    <h2>Tracking</h2>
+    <label><input type="checkbox" name="Input.Account.Versioning" checked="@Model.Account.Versioning" value="true"/>
+        <input type="hidden" name="Input.Account.Versioning" value="false"/> Enable versioning for blobs</label>
+    <label><input type="checkbox" name="Input.Account.ChangeFeed" checked="@Model.Account.ChangeFeed" value="true"/>
+        <input type="hidden" name="Input.Account.ChangeFeed" value="false"/> Enable blob change feed</label>
+    <label>Change feed retention (days)<input disabled="@readOnlyBlob" asp-for="Account.ChangeFeedDays" min="1" max="146000"/></label>
+    <p>Leave retention blank for indefinite retention when change feed is enabled.</p>
+    @if(creating || support?.Restore == true){
+    <label data-protection="restore">Enable point-in-time restore for containers (days)<input disabled="@readOnlyBlob" asp-for="Account.RestoreDays" min="1" max="360"/></label>
+    <p data-protection="restore">Use Standard GPv2 with versioning and change feed. Version-level immutability support must be off. Keep the restore window shorter than blob soft delete retention.</p>
+    }
+    <h2>Access control</h2>
+    @if(creating){
+        <label><input disabled="@readOnlyBlob" asp-for="Account.ImmutableVersions"/> Enable version-level immutability support</label>
+        <p>Requires versioning. Once enabled, versioning must stay on. This choice is permanent in the simulator. Policies and legal holds are unavailable.</p>
+    }else{
+        <input type="hidden" disabled="@readOnlyBlob" asp-for="Account.ImmutableVersions"/>
+        <p>Version-level immutability support · @(Model.Account.ImmutableVersions ? "Enabled" : "Disabled") (creation only)</p>
+    }
+    </fieldset>
+}

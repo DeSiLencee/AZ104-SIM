@@ -1,0 +1,26 @@
+@model (List<AzureScope.Web.Pages.TagField> Tags, bool Visible)
+@if (Model.Visible)
+{
+    <h2>Tags</h2><p>Tags are optional. They do not automatically apply to child resources.</p>
+}
+@for (var index = 0; index < Model.Tags.Count; index++)
+{
+    var tag = Model.Tags[index];
+    if (Model.Visible)
+    {
+        <div class="tag-row">
+            <label>Name <input name="Tags[@index].Name" value="@tag.Name" maxlength="512" /></label>
+            <label>Value <input name="Tags[@index].Value" value="@tag.Value" maxlength="256" /></label>
+            <button type="submit" name="remove" value="@index">Remove tag</button>
+        </div>
+    }
+    else
+    {
+        <input type="hidden" name="Tags[@index].Name" value="@tag.Name" />
+        <input type="hidden" name="Tags[@index].Value" value="@tag.Value" />
+    }
+}
+@if (Model.Visible)
+{
+    <button type="submit" name="action" value="Add tag" disabled="@(Model.Tags.Count >= 50)">Add tag</button>
+}

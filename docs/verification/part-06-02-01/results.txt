@@ -1,0 +1,32 @@
+  AzureScope.Core -> /private/tmp/as61verify/src/AzureScope.Core/bin/Debug/net10.0/AzureScope.Core.dll
+  AzureScope.Infrastructure -> /private/tmp/as61verify/src/AzureScope.Infrastructure/bin/Debug/net10.0/AzureScope.Infrastructure.dll
+  AzureScope.Simulation -> /private/tmp/as61verify/src/AzureScope.Simulation/bin/Debug/net10.0/AzureScope.Simulation.dll
+  AzureScope.Web -> /private/tmp/as61verify/src/AzureScope.Web/bin/Debug/net10.0/AzureScope.Web.dll
+  AzureScope.Tests -> /private/tmp/as61verify/tests/AzureScope.Tests/bin/Debug/net10.0/AzureScope.Tests.dll
+    0 Uyarı
+    0 Hata
+Başarılı!  - Başarısız:     0, Başarılı:   172, Atlanan:     0, Toplam:   172, Süre: 5 s - AzureScope.Tests.dll (net10.0)
+  AzureScope.Core -> /private/tmp/as61verify/src/AzureScope.Core/bin/Release/net10.0/AzureScope.Core.dll
+  AzureScope.Infrastructure -> /private/tmp/as61verify/src/AzureScope.Infrastructure/bin/Release/net10.0/AzureScope.Infrastructure.dll
+  AzureScope.Simulation -> /private/tmp/as61verify/src/AzureScope.Simulation/bin/Release/net10.0/AzureScope.Simulation.dll
+  AzureScope.Web -> /private/tmp/as61verify/src/AzureScope.Web/bin/Release/net10.0/AzureScope.Web.dll
+  AzureScope.Tests -> /private/tmp/as61verify/tests/AzureScope.Tests/bin/Release/net10.0/AzureScope.Tests.dll
+    0 Uyarı
+    0 Hata
+Başarılı!  - Başarısız:     0, Başarılı:   172, Atlanan:     0, Toplam:   172, Süre: 5 s - AzureScope.Tests.dll (net10.0)
+PASS restart, peerings, addressing and VM dependencies
+PASS 43 steps e3691462-fd00-41cf-8353-fc4a9e830689 a5b0c201-7ddd-4869-818d-d376e12aec9f 0d8f4bbb-a631-4e99-8b21-56f717f06629
+PASS entra
+PASS restart, peerings, addressing and VM dependencies
+PASS restart, peerings, addressing and VM dependencies
+PASS membership integrity and conversion after restart
+PASS 36 group steps
+PASS groups
+PASS mixed
+PASS guardrails
+PASS service-navigation
+PASS portal-smoke
+PASS shell-controls
+PASS networking
+PASS compute
+PASS unrelated group preserved, zero live dependents, integrity ok, no FK violations

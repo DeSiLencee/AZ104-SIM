@@ -1,0 +1,4 @@
+  AzureScope.Core -> /Users/silence/Projects/AzureScope/src/AzureScope.Core/bin/Debug/net10.0/AzureScope.Core.dll
+  AzureScope.Infrastructure -> /Users/silence/Projects/AzureScope/src/AzureScope.Infrastructure/bin/Debug/net10.0/AzureScope.Infrastructure.dll
+  AzureScope.Simulation -> /Users/silence/Projects/AzureScope/src/AzureScope.Simulation/bin/Debug/net10.0/AzureScope.Simulation.dll
+/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/Shared/_Storage.cshtml(47,22): error CS0103: 'visibleNetworks' adı geçerli bağlamda yok [/Users/silence/Projects/AzureScope/src/AzureScope.Web/AzureScope.Web.csproj]

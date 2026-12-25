@@ -1,0 +1,37 @@
+@model AzureScope.Web.Pages.Entra.Groups.IndexModel
+@{
+    var g=Model.Group!;
+    bool owners=Model.Section=="owners", all=!owners&&Context.Request.Query["all"]=="true";
+    var ids=owners?Model.Data.Owners(g).ToArray():Model.Data.Members(g,all).ToArray();
+    bool edit=owners||!all&&!g.Dynamic;
+    string label=owners?"owners":"members";
+}
+@if(edit){
+<form method="post" action="@Context.Request.Path" asp-antiforgery="true">
+<input type="hidden" asp-for="Revision"/>
+<details class="picker"><summary>＋ Add @label</summary>
+<partial name="_Picker" model="@(new Picker(Model.Data,"Selected",label,!owners&&g.SecurityEnabled,[],[..ids,g.Id]))"/>
+</details></form>
+}
+<form method="post" action="@Context.Request.Path" asp-antiforgery="true" class="links">
+<input type="hidden" asp-for="Revision"/>
+<div class="tools">
+@if(edit){<button name="operation" value="Remove @label" disabled>Remove</button>}
+<a href="@Context.Request.Path">↻ Refresh</a></div>
+@if(!owners){
+<nav class="tabs"><a href="@Context.Request.Path" aria-current="@(!all?"page":null)">Direct members</a>
+<a href="?all=true" aria-current="@(all?"page":null)">All members</a></nav>
+}
+<div class="tools"><input type="search" placeholder="Search by name"/><select aria-label="Filter type"><option value="">All</option><option>Member</option><option>Guest</option><option>Group</option></select></div>
+<p class="total"></p>
+<div class="scroll"><table><thead><tr><th></th><th>Name</th><th>Type</th><th>Email</th><th>User type</th><th>Object ID</th></tr></thead>
+<tbody>
+@foreach(var id in ids){
+    var user=Model.Data.Users.GetValueOrDefault(id);
+    var name=user?.DisplayName??Model.Data.Groups[id].Name;
+    <tr data-kind="@(user?.UserType??"Group")">
+    <td>@if(edit){<input type="checkbox" name="selected" value="@id" data-label="@name · @id" aria-label="Select @name"/>}</td>
+    <td><a href="/entra/@(user!=null?"users":"groups")/@id">@name</a></td><td>@(user!=null?"User":"Group")</td><td>@user?.Profile.Email</td><td>@user?.UserType</td><td>@id</td></tr>
+}
+</tbody></table></div>
+</form>

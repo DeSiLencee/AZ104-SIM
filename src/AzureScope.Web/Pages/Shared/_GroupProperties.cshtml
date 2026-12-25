@@ -1,0 +1,11 @@
+@model AzureScope.Web.Pages.GroupDetailModel
+@inject PortalInventory Inventory
+@using AzureScope.Simulation.Management
+<dl class="essentials">
+    <dt>Resource group</dt><dd>@Model.Group.Name</dd>
+    <dt>Subscription</dt><dd><a href="/subscriptions/@Model.Subscription.Id">@(await Inventory.SubscriptionLabel(Model.Subscription.Id))</a></dd>
+    <dt>Subscription ID</dt><dd>@Model.Subscription.Id</dd>
+    <dt>Location</dt><dd>@RegionCatalog.Display(Model.Group.Location)</dd>
+    <dt>Provisioning state</dt><dd>@Model.Group.ProvisioningState</dd>
+    <dt>Resource ID</dt><dd><code>@Model.Group.ArmId</code></dd>
+</dl>

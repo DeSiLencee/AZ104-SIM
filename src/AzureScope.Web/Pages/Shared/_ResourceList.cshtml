@@ -1,0 +1,84 @@
+@model AzureScope.Web.Portal.ResourceListView
+@inject PortalInventory Inventory
+@{
+    var route = Model.CreateRoute;
+    var storage = route == "/compute/create/storage-accounts";
+    var canCreate = route != null && (Inventory.Operator || route == "/create" ||
+        (route.StartsWith("/compute/create/") && await Inventory.CanCreate("CreateCompute", route.Split('/').Last())) ||
+        (route.StartsWith("/network/create/") && await Inventory.CanCreate("CreateNetwork", route.EndsWith("/vnet") ? "virtual-networks" : "network-security-groups")) ||
+        (route.StartsWith("/resource-groups/create") && await Inventory.CanCreate("CreateGroup", "Create")));
+}
+<section data-resource-list data-page-size="@Model.PageSize" aria-label="Resource list">
+    <div class="command-bar">
+        @if (canCreate)
+        {
+            <a class="command-link" href="@Model.CreateRoute"><svg aria-hidden="true"><use href="/icons/portal.svg#plus"/></svg>Create</a>
+        }
+        else
+        {
+            <span aria-disabled="true">Create (not available)</span>
+        }
+        <a class="command-link" href=""><svg aria-hidden="true"><use href="/icons/portal.svg#refresh"/></svg>Refresh</a>
+        @if(storage){
+            <button type="button" data-download>Export to CSV</button>
+            <details><summary>Manage view</summary>
+                <fieldset><legend>Edit columns</legend>
+                @for(int i = 1; i < Model.Columns.Count; i++){
+                    <label><input checked type="checkbox" data-display-column="@(i+1)"/> @Model.Columns[i]</label>
+                }
+                </fieldset>
+            </details>
+        }
+    </div>
+    @if (Model.Scope is not null)
+    {
+        <partial name="_SubscriptionFilter" model="Model.Scope" />
+    }
+    <div class="filters">
+        <label><span class="visually-hidden">Filter items</span><input placeholder="Filter for any field..." type="search" data-row-search /></label>
+        @foreach (var filter in Model.Filters)
+        {
+            var column = Model.Columns.ToList().IndexOf(filter);
+            <label>@filter
+                <select data-column="@column"><option value="">All</option>
+                    @if (column >= 0)
+                    {
+                        @foreach (var value in Model.Rows.Select(row => row.Cells[column]).Distinct().Order())
+                        {
+                            <option>@value</option>
+                        }
+                    }
+                </select>
+            </label>
+        }
+    </div>
+    <div class="table-wrap"><table><thead><tr>
+        @if (Model.Rows.Count > 0) { <th scope="col"><span class="visually-hidden">Select</span></th> }
+        @foreach (var column in Model.Columns) {
+            <th scope="col">@if(storage){<button type="button" class="command-link" data-order>@column</button>}else{@column}</th>
+        }
+    </tr></thead><tbody>
+        @foreach (var row in Model.Rows)
+        {
+            <tr data-resource-row data-search-text="@row.SearchText"><td><input type="checkbox" aria-label="Select @row.Id" /></td>
+                @for (var i = 0; i < row.Cells.Count; i++)
+                {
+                    <td>@if (i == 0 && row.Route is not null) { 
+                        @if (row.Symbol != null)
+                        {
+                            <svg aria-hidden="true"><use href="/icons/portal.svg#@row.Symbol"/></svg>
+                        }
+                        else if (row.Route.StartsWith("/resource-groups/") || row.Route.StartsWith("/subscriptions/"))
+                        {
+                            <svg aria-hidden="true"><use href="/icons/portal.svg#svc-@(row.Route.StartsWith("/resource-groups/") ? "resource-groups" : "subscriptions")"/></svg>
+                        }
+                        <a href="@row.Route">@row.Cells[i]</a> } else { @row.Cells[i] }</td>
+                }
+            </tr>
+        }
+        <tr data-resource-empty hidden="@(Model.Rows.Count != 0)"><td class="empty" colspan="@(Model.Columns.Count + (Model.Rows.Count > 0 ? 1 : 0))">@Model.EmptyMessage</td></tr>
+    </tbody></table></div>
+    <div class="command-bar" data-pagination hidden>
+        <button type="button" data-previous>Previous</button><span data-page-status aria-live="polite"></span><button type="button" data-next>Next</button>
+    </div>
+</section>

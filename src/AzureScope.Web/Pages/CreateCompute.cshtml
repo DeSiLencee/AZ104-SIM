@@ -1,0 +1,148 @@
+@page "/compute/create/{kind}"
+@model CreateComputeModel
+@inject PortalInventory Inventory
+@{
+    var step=Model.Step;
+    int i=Array.IndexOf(Model.Steps,step);
+    var p=Model.Input;
+    var tags=(Model.Tags,step=="Tags");
+    bool vm=Model.Vm, nic=Model.Kind=="network-interfaces", disk=Model.Kind=="disks", ip=Model.Kind=="public-ip-addresses";
+    var data=(p,Model.Items,true);
+}
+@if(Model.Storage)
+{
+    <partial name="_CreateStorage" model="Model"/>
+    return;
+}
+<h1>@ViewData["Title"]</h1>
+@if(vm && !Inventory.Operator){<p class="availability">Training Operator is required to create this VM. AzureScope has not verified the authorization requirements for the OS disk created from the image.</p>}
+<form method="post" class="wizard">
+<nav class="wizard-steps" aria-label="Creation steps">
+@foreach(var s in Model.Steps){<button name="action" value="@s" aria-current="@(step==s?"step":null)">@s</button>}
+</nav>
+<div class="wizard-content compute">
+<section hidden="@(step!="Basics")">
+<h2>Project details</h2>
+<label>Subscription *<select asp-for="Input.Subscription">@foreach(var s in Model.Subscriptions){<option value="@s.Id">@s.Name</option>}</select></label>
+<label>Resource group *<select asp-for="Input.Group" data-parent="Input_Subscription"><option value="@Guid.Empty">Select a resource group</option>
+@foreach(var g in Model.Groups){<option data-owner="@g.SubscriptionId" value="@g.Id">@g.Name</option>}</select></label>
+<a href="/resource-groups/create">Create new</a>
+<h2>Instance details</h2>
+<label>@(vm?"Virtual machine name":disk?"Disk name":"Name") *<input asp-for="Input.Name"/></label>
+<label>Region *<select asp-for="Input.Location">@foreach(var region in ComputeCatalog.Regions){<option value="@region" data-zones="@ComputeCatalog.Zones(region)">@RegionCatalog.Display(region)</option>}</select></label>
+<p class="muted">Regions, zones and sizes follow offline training profiles. Live capacity and pricing are unavailable.</p>
+@if(vm){
+<label>Availability options<select asp-for="Input.Availability"><option value="None">No infrastructure redundancy required</option><option value="Zone">Availability zone</option><option value="Set">Availability set</option></select></label>
+<label data-when="Availability" data-is="Set">Availability set<select asp-for="Input.Set"><option value="">Select a set</option>@foreach(var a in Model.Items.OfType<AvailabilitySet>()){<option value="@a.Id" data-subscription="@a.Group.SubscriptionId" data-region="@a.Location">@a.Name · @a.Location</option>}</select></label>
+}
+@if(ip){
+<label>IP version<select disabled><option>IPv4</option></select></label>
+<label>SKU<select disabled><option>Standard</option></select></label>
+}
+@if(vm||ip||disk){
+<label data-zone="@Model.Kind">Availability zone<select asp-for="Input.Zone">
+<option value="0">@(ip?"Regional training default":"None")</option>
+@for(int z=1;z<=3;z++){<option value="@z">Zone @z</option>}</select></label>
+}
+@if(vm){
+<label>Security type<select disabled><option>Standard</option></select></label>
+<p class="muted">Trusted launch, Secure Boot and vTPM are unavailable.</p>
+<label>Image *<select asp-for="Input.Image">@foreach(var image in ComputeCatalog.Images){<option data-os="@image.Os" value="@image.Urn">@image.Label – x64 Gen2</option>}</select></label>
+<label>VM architecture<select disabled><option>x64</option></select></label>
+<label>Size *<select asp-for="Input.Size">@foreach(var size in ComputeCatalog.Sizes){<option value="@size.Name">@size.Name · @size.Cpu vCPUs, @size.Memory GiB</option>}</select></label>
+<h2>Administrator account</h2>
+<p>Fictional training accounts only. No passwords or keys are collected or generated.</p>
+<label>Authentication type<select asp-for="Input.Authentication"><option>Password</option><option>SSH public key</option></select></label>
+<label>Username<select asp-for="Input.Username"><option>laboperator</option><option>labstudent</option></select></label>
+<h2>Inbound port rules</h2>
+<fieldset class="inbound-choice">
+    <legend>Public inbound ports *</legend>
+    <label><input type="radio" name="Inbound" value="None" checked="@(p.Port==0)"/> None</label>
+    <label><input type="radio" name="Inbound" value="Selected" checked="@(p.Port!=0)"/> Allow selected ports</label>
+</fieldset>
+<div id="selected-inbound" hidden="@(p.Port==0)">
+    <label>Select inbound ports *<select asp-for="Input.Port" disabled="@(p.Port==0)">
+        <option value="3389">RDP (3389)</option><option value="22">SSH (22)</option>
+        <option value="80">HTTP (80)</option><option value="443">HTTPS (443)</option>
+    </select></label>
+    <p class="inbound-notice">The simulated rule allows any source IP on this port. For training only. Use Networking to restrict access.</p>
+</div>
+<div id="licensing"><h2>Licensing</h2><p>Azure Hybrid Benefit is unavailable in this simulator.</p></div>
+}
+@if(Model.Kind=="availability-sets"){
+<label>Fault domains<input asp-for="Input.Faults"/></label>
+<label>Update domains<input asp-for="Input.Updates"/></label>
+<label>Use managed disks<select disabled><option>Yes</option></select></label>
+}
+@if(ip){<label>Assignment<select disabled><option>Static</option></select></label><p>Simulated TEST-NET address only. No public connectivity.</p>}
+</section>
+@if(vm || disk){
+<section hidden="@(step!=(vm?"Disks":"Basics"))">
+@if(vm){<h2>OS disk</h2><p class="muted">This simulator creates the OS disk from the selected image and offers a subset of Azure disk types.</p>}else{<label>Source type<select disabled><option>None (empty disk)</option></select></label>}
+<label>@(vm?"OS disk size":"Size") (GiB)<input asp-for="Input.GiB"/></label>
+<label>@(vm?"OS disk type":"Storage type")<select asp-for="Input.Storage">@foreach(var t in ComputeCatalog.Storage){<option>@t</option>}</select></label>
+@if(vm){<label><input asp-for="Input.DeleteOs"/> Delete with VM</label>}
+<label>Encryption type<select disabled><option>Encryption at rest with a platform-managed key</option></select></label>
+@if(vm){<h2>Data disks</h2><partial name="_DataDisk" model="data"/>}
+</section>
+}
+@if(vm||nic){
+<section hidden="@(step!=(vm?"Networking":"Basics"))">
+<h2>Network interface</h2>
+@if(vm){
+<label><input asp-for="Input.CreateVnet"/> Create new virtual network</label>
+<div id="new-vnet">
+<label>Name<input asp-for="Input.NetworkName"/></label>
+<label>Address space<input asp-for="Input.NetworkPrefix"/></label>
+<label>Subnet name<input asp-for="Input.SubnetName"/></label>
+<label>Subnet address range<input asp-for="Input.SubnetPrefix"/></label>
+</div>
+}
+<div id="existing-vnet">
+<label>Virtual network *<select id="vnet"><option value="">Select a virtual network</option>
+@foreach(var v in Model.Networks.Where(n=>n.IsVnet)){<option value="@v.Id" selected="@v.Subnets.Any(s=>s.Id==p.Subnet)">@v.Name · @v.Group.Name · @v.Location</option>}</select></label>
+<label>Subnet *<select asp-for="Input.Subnet" data-parent="vnet"><option value="">Select a subnet</option>
+@foreach(var s in Model.Networks.SelectMany(n=>n.Subnets)){<option value="@s.Id" data-owner="@s.ParentId">@s.Name (@s.Prefix)</option>}</select></label>
+@if(nic){<a href="/network/create/vnet">Create virtual network</a>}
+</div>
+<label>Private IP address assignment<select asp-for="Input.Static"><option value="false">Dynamic</option><option value="true">Static</option></select></label>
+<label data-when="Static" data-is="true">Private IP address<input asp-for="Input.Address"/></label>
+<label><input asp-for="Input.NewPublic"/> Create new Standard public IP (simulated)</label>
+<label id="existing-ip">Public IP<select asp-for="Input.Public"><option value="">None</option>
+@foreach(var a in Model.Items.OfType<PublicIp>()){<option value="@a.Id">@a.Name · @a.Location</option>}</select></label>
+@if(vm){
+<label>NIC network security group<select asp-for="Input.Security"><option>None</option><option>Basic</option><option>Advanced</option></select></label>
+}
+<label data-existing-nsg="@Model.Kind">Network security group<select asp-for="Input.Nsg"><option value="">None</option>
+@foreach(var a in Model.Networks.Where(n=>!n.IsVnet)){<option value="@a.Id">@a.Name · @a.Location</option>}</select></label>
+@if(vm){<label><input asp-for="Input.DeleteNic"/> Delete NIC and newly created public IP when VM is deleted</label>}
+<label><input asp-for="Input.Accelerated"/> Enable accelerated networking (configuration only)</label>
+</section>
+}
+@if(step is "Management" or "Monitoring" or "Advanced"){
+<h2>@step</h2><p>@(step switch{"Management"=>"Managed identity, auto-shutdown, patching and backup","Monitoring"=>"Monitoring, alerts and boot diagnostics",_=>"Extensions, custom data and host placement"}) are unavailable in this simulator.</p>
+}
+<partial name="_TagFields" model="tags"/>
+@if(step=="Review + create"){
+if(Model.Error!=null){<p role="alert" class="availability validation-error">@Model.Error</p>}else{<p class="availability validation-success">Validation passed.</p>}
+<h2>Basics</h2><dl class="essentials">
+<dt>Subscription</dt><dd>@Model.Subscriptions.FirstOrDefault(x=>x.Id==p.Subscription)?.Name</dd>
+<dt>Resource group</dt><dd>@Model.Groups.FirstOrDefault(x=>x.Id==p.Group)?.Name</dd>
+<dt>Name</dt><dd>@p.Name</dd><dt>Region</dt><dd>@RegionCatalog.Display(p.Location)</dd>
+<dt>Availability</dt><dd>@(p.Set!=null?Model.Items.FirstOrDefault(x=>x.Id==p.Set)?.Name:p.Zone==0?"Regional":"Zone "+p.Zone)</dd>
+@if(vm){<dt>Image</dt><dd>@p.Image</dd><dt>Size</dt><dd>@p.Size</dd><dt>Authentication type</dt><dd>@p.Authentication (fictional)</dd><dt>Data disk</dt><dd>@p.Data @p.DiskName</dd><dt>Inbound port</dt><dd>@(p.Port==0?"None":p.Port.ToString())</dd>}
+@if(vm||disk){<dt>Disk</dt><dd>@p.Storage · @p.GiB GiB</dd>}
+@if(vm||nic){<dt>Subnet</dt><dd>@(p.CreateVnet?p.NetworkName+" / "+p.SubnetName:Model.Networks.SelectMany(x=>x.Subnets).FirstOrDefault(s=>s.Id==p.Subnet)?.Name)</dd><dt>Public IP</dt><dd>@(p.NewPublic?"New":Model.Items.FirstOrDefault(a=>a.Id==p.Public)?.Name??"None")</dd><dt>NSG</dt><dd>@(Model.Networks.FirstOrDefault(a=>a.Id==p.Nsg)?.Name??p.Security)</dd>}
+@if(ip){<dt>SKU</dt><dd>Standard IPv4 · Static</dd>}
+@if(Model.Kind=="availability-sets"){<dt>Domains</dt><dd>@p.Faults fault · @p.Updates update</dd>}
+<dt>Tags</dt><dd>@string.Join(", ",TagField.Read(Model.Tags).Select(t=>t.Name+"="+t.Value))</dd></dl>
+}
+</div>
+<div class="wizard-actions command-bar">
+@if(step=="Review + create"){<button class="primary" name="action" value="Create" disabled="@(Model.Error!=null)">Create</button>}
+else{<button class="primary" name="action" value="Review + create">Review + create</button>}
+<button name="action" value="@Model.Steps[Math.Max(0,i-1)]" disabled="@(i==0)">‹ Previous</button>
+@if(i+1<Model.Steps.Length){<button name="action" value="@Model.Steps[i+1]">Next: @Model.Steps[i+1] ›</button>}
+</div>
+</form>
+<script src="/js/network.js" defer></script><script src="/js/compute.js" defer></script>

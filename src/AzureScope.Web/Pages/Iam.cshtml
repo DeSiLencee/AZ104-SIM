@@ -1,0 +1,61 @@
+@page "/iam/{id:guid}"
+@model IamModel
+@inject PortalInventory Inventory
+@{
+    var scope=Model.Target;
+    ViewData["IamScope"]=scope;
+    ViewData["Title"]="Add role assignment";
+    ViewData["ParentLabel"]=scope.Name+" | Access control (IAM)";
+    ViewData["ParentRoute"]=scope.AssignmentsUrl;
+}
+<link rel="stylesheet" href="/css/iam.css" asp-append-version="true"/>
+<div class="iam">
+<h1>Add role assignment</h1>
+<form id="iam-wizard" method="post" action="/iam/@scope.Id" asp-antiforgery="true">
+<input type="hidden" name="arm" value="@scope.ArmId"/>
+<input type="hidden" name="assignmentType" value="Active"/><input type="hidden" name="duration" value="Permanent"/>
+<input type="hidden" name="condition" value="None"/>
+<nav class="iam-tabs"><button type="button" data-step="role">Role *</button><button type="button" data-step="members">Members *</button>
+<button type="button" data-step="conditions" hidden>Conditions</button><button type="button" data-step="review">Review + assign</button></nav>
+<p role="alert" id="iam-error" class="validation-error"></p>
+<section id="role"><partial name="_Roles" model="true"/></section>
+<section id="members" hidden>
+<dl class="essentials"><dt>Selected role</dt><dd data-role-name></dd>
+<dt>Assign access to</dt><dd><label><input type="radio" checked/> User, group, or service principal</label><br/>
+<label><input type="radio" disabled/> Managed identity</label><small>Only local users and eligible security groups are available.</small></dd>
+<dt>Members</dt><dd><button id="pick-members" class="iam-link" type="button">＋ Select members</button><div data-members></div></dd>
+<dt><label for="description">Description</label></dt><dd><textarea id="description" name="description" placeholder="Optional" maxlength="512"></textarea></dd></dl>
+</section>
+<dialog class="iam-pane" id="picker">
+<button type="button" data-discard aria-label="Close">×</button><h2>Select members</h2>
+<label>Select <input type="search" placeholder="Search by name, UPN, or object ID" id="member-search"/></label>
+<div class="iam-choices">
+@foreach(var member in Model.Members.Values.OrderBy(x=>x.Name)){
+<label><input type="checkbox" name="principals" value="@member.Id" data-name="@member.Name" data-kind="@member.Type"/>
+<span>@member.Name<small>@(Inventory.Operator ? member.Detail : member.Detail.Split(" · ")[0])</small><small>@member.Id</small></span></label>
+}
+</div><h3>Selected members <span id="picked"></span></h3><div id="chosen"></div>
+<footer><button type="button" class="primary" id="accept">Save</button> <button type="button" data-discard>Discard</button></footer>
+</dialog>
+<section id="conditions" hidden>
+<p>Selected role · <strong data-role-name></strong></p>
+<div id="delegation"><h2>What user can do</h2>
+<label><input type="radio" disabled/> Allow user to only assign selected roles to selected principals (fewer privileges)</label><br/>
+<label><input type="radio" id="unrestricted" name="unrestricted" value="true"/> Allow user to assign all roles (highly privileged)</label>
+<p>Only unconditional assignments are supported. This choice permits unrestricted delegation in Azure.</p></div>
+<div id="storage"><h2>Role assignment conditions</h2><button disabled type="button">＋ Add condition</button><p>Optional storage conditions are unavailable. Continue without a condition.</p></div>
+</section>
+<section id="review" hidden><dl class="essentials">
+<dt>Role</dt><dd data-role-name></dd>
+<dt>Resource</dt><dd>@scope.Name</dd><dt>Subscription</dt><dd>@(await Inventory.SubscriptionLabel(scope.Subscription.Id))</dd>
+<dt>Scope</dt><dd>@scope.ArmId</dd><dt>Members</dt><dd data-members></dd><dt>Description</dt><dd id="description-value"></dd>
+<dt>Condition</dt><dd>None</dd><dt>Assignment type</dt><dd>Active · Permanent</dd></dl>
+<p id="privilege">Privileged administrator role. Review the members and scope carefully.</p><p>Assignments apply to supported resource operations in this simulator.</p></section>
+<footer><button type="button" class="primary" id="review-button">Review + assign</button>
+<button type="submit" name="operation" value="assign" class="primary" hidden>Review + assign</button>
+<button id="back-step" type="button">Previous</button><button id="next-step" type="button">Next</button>
+<a href="@scope.AssignmentsUrl">Cancel</a></footer>
+</form>
+<partial name="_RolePane"/>
+</div>
+<script defer src="/js/iam.js" asp-append-version="true"></script>

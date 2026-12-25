@@ -1,0 +1,10 @@
+@model AzureScope.Web.Pages.GroupDetailModel
+@using AzureScope.Web.Portal
+@inject AzureScope.Web.Portal.PortalInventory Inventory
+<partial name="_GroupProperties" model="Model" />
+<p>Tags: @if (Model.Group.Tags.Count == 0) { <span>None</span> }
+    else { <span>@string.Join(", ", Model.Group.Tags.Select(t => $"{t.Name}: {t.Value}"))</span> }
+</p>
+<h2>Resources</h2>
+@{ var resources = new ResourceListView(["Name", "Type", "Location"], ["Location"], (await Inventory.Networks()).Where(n=>n.GroupId==Model.Group.Id).Select(n=>new ResourceRow(n.Id.ToString(),[n.Name,n.Type,RegionCatalog.Display(n.Location)],n.Route,Symbol:n.IsVnet?"svc-virtual-networks":"svc-network-security-groups")).Concat((await Inventory.Compute()).Where(r=>r.GroupId==Model.Group.Id).Select(r=>new ResourceRow(r.Id.ToString(),[r.Name,r.Type,RegionCatalog.Display(r.Location)],r.Route,Symbol:r.Symbol))).ToArray(), "No resources to display."); }
+<partial name="_ResourceList" model="resources" />

@@ -1,0 +1,72 @@
+@page "/create"
+@using AzureScope.Web.Portal
+@{
+    ViewData["Title"] = "Create a resource";
+    var products = new Dictionary<string, string>
+    {
+        ["disks"] = "Create an empty managed data disk.",
+        ["network-interfaces"] = "Connect a VM to a subnet.",
+        ["public-ip-addresses"] = "Reserve a simulated Standard IPv4 address.",
+        ["availability-sets"] = "Group virtual machines across fault and update domains.",
+        ["virtual-machines"] = "Run Windows or Linux workloads.",
+        ["resource-groups"] = "Manage related resources together.",
+        ["storage-accounts"] = "Store blobs, files, queues and tables.",
+        ["virtual-networks"] = "Connect resources in a private network.",
+        ["app-services"] = "Host web apps and APIs.",
+        ["sql"] = "Run a managed relational database.",
+        ["container-instances"] = "Run containers on demand.",
+        ["functions"] = "Run event-driven code.",
+        ["cosmos"] = "Build distributed database applications.",
+        ["load-balancers"] = "Distribute network traffic.",
+        ["kubernetes"] = "Manage Kubernetes clusters.",
+        ["network-security-groups"] = "Filter inbound and outbound traffic."
+    };
+    var services = products.Keys.Select(id => ServiceCatalog.Find(id)!).ToList();
+}
+<h1>Create a resource</h1>
+<div class="split marketplace">
+    <nav class="side-list" aria-label="Resource categories">
+        <button type="button" data-category="" aria-pressed="true">Get Started</button>
+        <h2>Categories</h2>
+        @foreach (var category in services.Select(s => s.Category).Distinct().Order())
+        {
+            <button type="button" data-category="@category" aria-pressed="false">@category</button>
+        }
+    </nav>
+    <section>
+        <input id="service-filter" type="search" aria-label="Search services and marketplace" placeholder="Search services and marketplace" />
+        <p>Getting started? <a href="/services/quickstart">Try our Quickstart Center</a></p>
+        <h2>Popular Marketplace products</h2>
+        <p class="muted">Create supported resources locally. <a href="/all-services">See all services</a></p>
+        <p id="no-services" role="status" hidden>No services match your search.</p>
+        <div data-service-group class="products">
+            @foreach (var service in services)
+            {
+                <div data-service-row="@service.Id">
+                    <svg aria-hidden="true"><use href="/icons/portal.svg#@service.Symbol"/></svg>
+                    <div>
+                        <a class="product-name" href="@service.Route">@service.Name</a>
+                        <p>@products[service.Id]</p>
+                        @if (service.Id == "resource-groups")
+                        {
+                            <a href="/resource-groups/create">Create</a>
+                        }
+                        else if (ComputeResource.Supported(service.Id))
+                        {
+                            <a href="/compute/create/@service.Id">Create</a>
+                        }
+                        else if (service.Id is "virtual-networks" or "network-security-groups")
+                        {
+                            <a href="/network/create/@(service.Id=="virtual-networks"?"vnet":"nsg")">Create</a>
+                        }
+                        else
+                        {
+                            <span class="muted">Create unavailable</span>
+                        }
+                        | <a href="@service.Route">View service</a>
+                    </div>
+                </div>
+            }
+        </div>
+    </section>
+</div>

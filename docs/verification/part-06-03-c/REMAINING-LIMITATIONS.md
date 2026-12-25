@@ -1,0 +1,8 @@
+# Remaining limitations
+
+- Portal properties JSON only. The editor is a local plain text area with formatting and validation. It has no native Monaco syntax highlighting, line numbers or Azure IntelliSense. File loading supports UTF-8 with a 256 KiB limit. See [validation policy](../../AZURE-CUSTOM-ROLES.md).
+- Offline sources are a dated subset. The validation index covers additional verified expressions. Direct operation evaluation covers 90 identifiers subject to target compatibility. Unverified expressions, unsupported wildcard syntax and unsupported metadata are rejected. Unknown operation checks remain indeterminate. Composite workflows still need dependency checks.
+- The hosting subscription and exact current ARM paths determine visibility and assignability locally. A group rename or delete can leave an obsolete path in a definition. Review scopes after recreating a group with the same ARM path. Existing assignment cleanup follows the 6.3A physical-target policy. The local scope reduction guard is conservative.
+- No management groups, direct individual resource entries in the scope picker, service principals or managed identities. No Azure deny assignment management, Azure ABAC evaluation, PIM, Microsoft authentication, simulated user switching, resource authorization enforcement, real Azure connectivity or Azure Storage resource management.
+- Local definition updates take effect on fresh reads. Azure replication, token lifetimes and every real-world concurrency race remain unmodeled. Activity history is a local educational record.
+- Owner visual approval remains outstanding. No exact portal parity, full authorization parity or exhaustive accessibility verification is claimed.

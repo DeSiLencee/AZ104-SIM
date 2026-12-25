@@ -1,0 +1,14 @@
+@inject IamService RoleSource
+<dialog class="iam-pane" id="role-pane">
+<button type="button" data-close-iam aria-label="Close">×</button>
+<h2></h2><p id="definition-type"></p>
+<nav class="iam-tabs"><button type="button" data-definition="permissions">Permissions</button><button type="button" data-definition="json">JSON</button></nav>
+<p id="role-description"></p>
+<div id="permissions">
+<input type="search" id="operation-search" placeholder="Search permissions"/>
+<p class="muted">Actions and NotActions apply to management. DataActions and NotDataActions apply to data. Exclusions are not explicit denies.</p>
+<div id="blocks"></div></div>
+<button type="button" id="role-download">Download</button><pre id="json" hidden></pre>
+<button type="button" data-close-iam>Close</button>
+</dialog>
+<script type="application/json" id="iam-catalog">@Html.Raw(System.Text.Json.JsonSerializer.Serialize((await RoleSource.Definitions()).Where(x=>x.Visible((AzureScope.Core.Management.AssignmentScope)ViewData["IamScope"]!)).Select(r=>r.Definition)))</script>

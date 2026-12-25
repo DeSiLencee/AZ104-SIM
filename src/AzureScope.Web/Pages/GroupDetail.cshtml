@@ -1,0 +1,9 @@
+@page "/resource-groups/{id:guid}"
+@model AzureScope.Web.Pages.GroupDetailModel
+@{
+    ViewData["Title"] = Model.Group.Name;
+    ViewData["ParentLabel"] = "Resource groups";
+    ViewData["ParentRoute"] = "/services/resource-groups";
+    ViewData["BladeContent"] = Model;
+}
+<partial name="_ResourceBlade" model="Model.Blade" />

@@ -1,0 +1,14 @@
+/Users/silence/Projects/AzureScope/tests/AzureScope.Tests/bin/Debug/net10.0/AzureScope.Tests.dll (.NETCoreApp,Version=v10.0) için test çalıştırması
+Toplam 1 test dosyası belirtilen desenle eşleşti.
+[xUnit.net 00:00:01.97]     AzureScope.Tests.DirectoryTests.UpgradeFromComputeKeepsSubscriptionAndResourceHistory [FAIL]
+  Başarısız AzureScope.Tests.DirectoryTests.UpgradeFromComputeKeepsSubscriptionAndResourceHistory [187 ms]
+  Hata İletisi:
+   Assert.Contains() Failure: Filter not matched in collection
+Collection: [NetworkResource { ArmId = "/subscriptions/a3b7f563-7716-44a5-8bb8-3ed22feba05"···, CreatedUtc = 2026-12-25T10:07:17.2873560Z, Group = ResourceGroup { ArmId = "/subscriptions/a3b7f563-7716-44a5-8bb8-3ed22feba05"···, CreatedUtc = 2026-12-25T10:07:17.2697130Z, Id = 03b7076c-0d73-4ac6-b408-742a78bb901b, Location = "eastus", Name = "previous", ··· }, GroupId = 03b7076c-0d73-4ac6-b408-742a78bb901b, Id = 5513db3f-44f2-472e-8787-b3c31c2d4ef3, ··· }]
+  Yığın İzleme:
+     at AzureScope.Tests.DirectoryTests.<>c__DisplayClass10_0.<<UpgradeFromComputeKeepsSubscriptionAndResourceHistory>g__Snapshot|1>d.MoveNext() in /Users/silence/Projects/AzureScope/tests/AzureScope.Tests/DirectoryTests.cs:line 108
+--- End of stack trace from previous location ---
+   at AzureScope.Tests.DirectoryTests.UpgradeFromComputeKeepsSubscriptionAndResourceHistory() in /Users/silence/Projects/AzureScope/tests/AzureScope.Tests/DirectoryTests.cs:line 116
+--- End of stack trace from previous location ---
+
+Başarısız! - Başarısız:     1, Başarılı:   241, Atlanan:     0, Toplam:   242, Süre: 10 s - AzureScope.Tests.dll (net10.0)

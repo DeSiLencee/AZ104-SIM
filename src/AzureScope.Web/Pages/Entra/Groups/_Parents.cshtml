@@ -1,0 +1,27 @@
+@model AzureScope.Web.Pages.Entra.Groups.IndexModel
+@{
+    var id=Model.Person?.Id??Model.Group!.Id;
+    var direct=Model.Data.Parents(id,false).Select(g=>g.Id).ToHashSet();
+}
+@if(Model.Group?.MailEnabled!=true){
+<form method="post" action="@Context.Request.Path" asp-antiforgery="true" class="tools">
+<input type="hidden" asp-for="Revision"/>
+<select name="parent" aria-label="Select group" required><option value="">Select group</option>
+@foreach(var g in Model.Data.Active.Where(x=>!x.Dynamic && x.Id!=id && !direct.Contains(x.Id) && (Model.Person!=null||x.SecurityEnabled))){
+<option value="@g.Id">@g.Name · @g.Id</option>
+}
+</select>
+<button data-confirmed="true" name="operation" value="Add membership">＋ Add membership</button>
+</form>
+}
+<div class="scroll"><table><thead><tr><th>Name</th><th>Group type</th><th>Membership type</th><th>Membership</th><th></th></tr></thead>
+<tbody>
+@foreach(var g in Model.Data.Parents(id,true)){
+<tr><td><a href="/entra/groups/@g.Id">@g.Name</a></td><td>@g.Type</td><td>@g.Membership</td><td>@(direct.Contains(g.Id)?"Direct":"Transitive")</td>
+<td>@if(direct.Contains(g.Id)&&!g.Dynamic){
+<form method="post" asp-antiforgery="true" action="@Context.Request.Path">
+<input type="hidden" asp-for="Revision" id="v-@g.Id"/><input type="hidden" name="parent" value="@g.Id"/>
+<button name="operation" value="Remove membership" data-label="@g.Name">Remove membership</button></form>
+}</td></tr>
+}
+</tbody></table></div>

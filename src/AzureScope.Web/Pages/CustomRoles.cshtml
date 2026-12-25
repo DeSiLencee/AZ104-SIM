@@ -1,0 +1,72 @@
+@page "/custom-roles/{id:guid}/{role:guid?}"
+@model CustomRolesModel
+@{
+    var editing=Model.Editing!=null;
+    var title=editing?"Edit custom role":"Create a custom role";
+    ViewData["Title"]=title;
+    ViewData["ParentLabel"]=Model.Target.Name+" | Access control (IAM)";
+    var back=Model.Target.IamUrl+"&view=roles";
+    ViewData["ParentRoute"]=back;
+}
+<link rel="stylesheet" href="/css/iam.css" asp-append-version="true"/>
+<div class="iam" id="custom">
+<h1>@title</h1>
+<form method="post" id="custom-form" asp-antiforgery="true">
+@if(editing){<input type="hidden" name="version" value="@Model.Editing!.Version"/>}
+<nav class="iam-tabs">
+@foreach(var t in new[]{"Basics","Permissions","Assignable scopes","JSON",editing?"Review + update":"Review + create"}){
+<button type="button" data-stage>@t</button>
+}
+</nav>
+<p class="validation-error" role="alert" id="custom-error"></p>
+<section data-panel-role>
+<dl class="essentials">
+<dt><label for="role-name">Custom role name *</label></dt><dd><input maxlength="512" id="role-name" required/></dd>
+<dt><label for="role-desc">Description</label></dt><dd><textarea id="role-desc" maxlength="2048"></textarea></dd>
+@if(!editing){
+<dt>Baseline permissions</dt><dd>
+<label><input type="radio" name="base" value="clone"/> Clone a role</label>
+<label><input type="radio" name="base" value="scratch" checked/> Start from scratch</label>
+<label><input type="radio" name="base" value="import"/> Start from JSON</label>
+<p><label id="clone-label" hidden>Role to clone <select id="clone-role"></select></label>
+<label id="import-label" hidden>Select a file <input id="import-role" type="file" accept=".json,application/json"/></label></p></dd>
+}
+</dl>
+</section>
+<section data-panel-role hidden>
+<div class="command-bar"><button type="button" id="include">＋ Add permissions</button><button type="button" id="exclude">− Exclude permissions</button></div>
+<label id="block-label">Permission block <select id="block"></select></label>
+<div class="role-columns"><div>
+<input type="search" id="current-search" placeholder="Search permissions"/>
+<table><thead><tr><th>Permission</th><th>Description</th><th>Permission type</th><th></th></tr></thead><tbody id="chosen-ops"></tbody></table></div>
+<aside><h3>Definitions</h3><b>Management plane</b><p>Actions manage resources.</p><b>Data plane</b><p>DataActions operate on data.</p><b>Wildcards</b><p>Use JSON for a wildcard. Future matching permissions may also be included. Exclusions apply within a permission block.</p></aside></div>
+</section>
+<section data-panel-role hidden>
+<div class="command-bar"><button type="button" id="add-scopes">＋ Add assignable scopes</button></div>
+<p>Select subscriptions or resource groups where this role can be assigned.</p>
+<table><thead><tr><th>Assignable scope</th><th>Type</th><th></th></tr></thead><tbody id="chosen-scopes"></tbody></table>
+</section>
+<section data-panel-role hidden>
+<div class="command-bar">@foreach(var label in new[]{"Download","Copy","Edit","Format","Save","Cancel edits"}){<button type="button" data-json="@label">@label</button>}</div>
+<div class="role-columns"><textarea spellcheck="false" aria-label="Role JSON" id="raw" readonly></textarea><aside><h3>Using JSON</h3><p>Edit properties, then save to update the other tabs. Keep each permission collection and all four lists.</p><p>Only Azure portal role JSON is supported. The simulator verifies operations locally.</p></aside></div>
+</section>
+<section data-panel-role hidden><h3>Basics</h3><dl class="essentials"><dt>Role name</dt><dd id="review-name"></dd><dt>Role description</dt><dd id="review-desc"></dd></dl><h3>Permissions</h3><div id="review-permissions"></div><h3>Assignable scopes</h3><div id="review-scopes"></div></section>
+<footer><button class="primary" type="button" id="role-review">@(editing?"Review + update":"Review + create")</button>
+<button type="submit" class="primary" id="role-submit" hidden>@(editing?"Update":"Create")</button>
+<button type="button" id="role-back">Previous</button><button type="button" id="role-forward">Next</button><a href="@back">Cancel</a></footer>
+</form>
+<dialog class="iam-pane" id="op-pane"><button data-dismiss aria-label="Close">×</button><h2></h2>
+<button class="iam-link" id="providers-back">‹ All resource providers</button>
+<p><input type="search" id="op-search" placeholder="Search for permissions"/></p>
+<div id="providers"></div>
+<div id="op-list"><label><input name="plane" type="radio" checked value="management"/> Actions</label>
+<label><input name="plane" type="radio" value="data"/> Data Actions</label>
+<table><thead><tr><th>Permission</th><th>Description</th></tr></thead><tbody></tbody></table></div>
+<footer><button class="primary" id="add-ops">Add</button><button data-dismiss>Cancel</button></footer></dialog>
+<dialog class="iam-pane" id="scope-pane"><button data-dismiss aria-label="Close">×</button><h2>Add assignable scopes</h2>
+<div class="role-columns"><div><label>Type <select id="scope-type"><option>Subscriptions</option><option>Resource groups</option></select></label><h3>Selected assignable scopes</h3><div id="scope-selection"></div></div>
+<div><input type="search" id="scope-query" placeholder="Search for a scope"/><div id="available-scopes"></div></div></div>
+<footer><button class="primary" id="select-scopes">Select</button><button data-dismiss>Close</button></footer></dialog>
+</div>
+<script id="custom-data" type="application/json">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Data,System.Text.Json.JsonSerializerOptions.Web))</script>
+<script defer src="/js/custom-roles.js" asp-append-version="true"></script>

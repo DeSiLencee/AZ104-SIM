@@ -1,0 +1,83 @@
+@model AzureScope.Core.Management.AssignmentScope
+@inject IamService Service
+@inject AzureScope.Simulation.Identity.ICurrentIdentityContext Current
+@using AzureScope.Simulation.Identity
+@inject PortalInventory Inventory
+@{
+    var people=await Service.Candidates();
+    var url=Model.IamUrl+"&view=check";
+    var myAccess=Context.Request.Query["my"]=="true";
+    var eligible=Current.Current.Mode==IdentityMode.Preview;
+    var canInspect = await Inventory.Can(Model.Id, "Microsoft.Authorization/roleAssignments/read") && await Inventory.Can(Model.Id, "Microsoft.Authorization/roleDefinitions/read");
+    var selected=Guid.TryParse(Context.Request.Query["principal"],out var id);
+    if (!canInspect) { selected = false; }
+    if(myAccess){id=eligible?Current.Current.User!.Id:Guid.Empty;selected=eligible;}
+    var mayPick = Inventory.Operator || await Inventory.Can(Model.Id, IamService.Write);
+    var applicable = canInspect && !mayPick ? (await Service.Discover(Model.Id)).Select(o => o.Row.PrincipalId).ToHashSet() : [];
+    if (!myAccess && !mayPick && id != Current.Current.User?.Id && !applicable.Contains(id)) selected = false;
+    var access=selected?await Service.Check(Model.Id,id):null;
+    var person=people.GetValueOrDefault(id);
+}
+<h3>My access</h3>
+@if (eligible){<a class="primary" href="@(url+"&my=true")">View my access</a>}
+else {<button disabled>View my access</button> <span class="muted">Select an eligible simulated identity in the account menu.</span>}
+<hr/>
+<h3>Check access</h3>
+<p>View role assignments for a user or group at this scope.</p>
+<button type="button" class="primary" id="open-access" disabled="@(!canInspect)">Check access</button>
+<dialog id="find-access" class="iam-pane">
+<button data-close-iam aria-label="Close">×</button><h2>Check access</h2>
+<p>Find</p>
+<label><input type="radio" checked/> User, group, or service principal</label><br/>
+<label><input type="radio" disabled/> Managed identity</label>
+<p class="muted">Only local users and security groups are available.</p>
+<input id="find-person" type="search" placeholder="Search by name, UPN or object ID"/>
+@foreach(var member in people.Values.Where(m => canInspect && (mayPick || applicable.Contains(m.Id) || m.Id == Current.Current.User?.Id)).OrderBy(x=>x.Name).ThenBy(x=>x.Id)){
+<a class="access-choice" href="@(url+"&principal="+member.Id)">@member.Name<small>@(Inventory.Operator ? member.Detail : member.Type) · @member.Id</small></a>
+}
+</dialog>
+<dialog id="access-pane" class="iam-pane">
+<button data-close-iam aria-label="Close">×</button>
+@if(access!=null){
+<div id="access-result">
+@if(person==null || !access.Principal.SupportedAssignmentTarget){<h2>Identity not found</h2>}
+else{
+<h2>@person.Name assignments - @Model.Name</h2>
+<p>@(Inventory.Operator || myAccess ? person.Detail : person.Type)</p>
+<nav class="iam-tabs"><button aria-current="page">Current role assignments</button><button disabled>Eligible assignments</button></nav>
+<p>Assignments at this scope or inherited to this scope.</p>
+<input type="search" id="find-role" placeholder="Search by assignment name or description"/>
+<h3>Role assignments (@access.Assignments.Count)</h3>
+@if(access.Assignments.Count==0){<p>No applicable supported assignments.</p>}
+else{
+<table><thead><tr><th>Role</th><th>Description</th><th>Scope</th><th>Group assignment</th><th>Condition</th></tr></thead><tbody>
+@foreach(var origin in access.Assignments){
+    var role=origin.Role;
+    var via=origin.Row.PrincipalId!=id;
+    <tr><td>@if(role!=null && canInspect){<button class="iam-link" data-detail="@role.Id">@role.Name</button>}else{<span>@(role?.Name ?? "Role unavailable")</span>}</td>
+    <td>@role?.Description</td><td><a href="@origin.Source.AssignmentsUrl">@origin.Label</a></td>
+    <td>@if(via && people.TryGetValue(origin.Row.PrincipalId,out var group)){<a href="@group.Route">@group.Name</a>}else{<span>--</span>}</td><td>None</td></tr>
+}
+</tbody></table>
+}
+<details id="diagnostic"><summary>AzureScope training only · Permission diagnostics</summary>
+<p>@person.Name · @Model.Name</p>
+@if (myAccess){<p><a href="/authorization-preview/@Model.Id">Analyze an operation and its dependencies</a></p>}
+<p>Local role entitlement only. Deny assignments and conditions are outside the supported simulation.</p>
+@foreach(var edge in access.Edges){
+    <div>@people.GetValueOrDefault(edge.Member)?.Name → @people.GetValueOrDefault(edge.Group)?.Name</div>
+}
+@foreach(var op in Permissions.Operations.Where(o=>o.AppliesTo(Model))){
+    var decision=access.Evaluate(op.Id);
+    <details class="op"><summary>@op.Id · <strong>@(decision.Result==AzureScope.Simulation.Iam.Outcome.NotGranted?"Not granted":decision.Result.ToString())</strong></summary>
+    @foreach(var ev in decision.Evidence){
+        <p>@ev.Assignment.Role?.Name · @ev.Assignment.Role?.Id · @ev.Assignment.Source.Name · @people.GetValueOrDefault(ev.Assignment.Row.PrincipalId)?.Name</p>
+        @foreach(var match in ev.Matches){<p>Actions @(match.Include??"no match") · NotActions @(match.Exclude??"no match")</p>}
+    }
+    </details>
+}
+</details>
+}
+</div>
+}
+</dialog>

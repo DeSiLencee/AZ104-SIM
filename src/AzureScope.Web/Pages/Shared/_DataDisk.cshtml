@@ -1,0 +1,20 @@
+@model (ComputeInput Input,List<ComputeResource> Items,bool Optional)
+<label>Data disk<select name="Input.Data">
+@if(Model.Optional){<option value="None">None</option>}
+<option value="New" selected="@(Model.Input.Data=="New")">Create and attach a new disk</option>
+<option value="Existing" selected="@(Model.Input.Data=="Existing")">Attach an existing disk</option></select></label>
+<div data-when="Data" data-is="Existing">
+<label>Name<select name="Input.Target"><option value="">Select a disk</option>
+@foreach(var d in Model.Items.OfType<ManagedDisk>().Where(x=>x.ParentId==null && x.Os==null)){
+<option value="@d.Id" selected="@(Model.Input.Target==d.Id)">@d.Name · @d.Location · @d.GiB GiB</option>
+}</select></label></div>
+<div data-when="Data" data-is="New">
+<label>Disk name<input name="Input.DiskName" value="@Model.Input.DiskName"/></label>
+<label>Storage type<select name="Input.DiskStorage">@foreach(var t in ComputeCatalog.Storage){<option selected="@(Model.Input.DiskStorage==t)">@t</option>}</select></label>
+<label>Size (GiB)<input name="Input.DiskGiB" type="number" value="@Model.Input.DiskGiB"/></label>
+</div>
+<div data-when="Data" data-is="New Existing">
+<label>LUN<input type="number" name="Input.Lun" value="@Model.Input.Lun" placeholder="First available"/></label>
+<label>Host caching<select name="Input.Cache">@foreach(var mode in new[]{"None","Read-only","Read/write"}){<option selected="@(Model.Input.Cache==mode)">@mode</option>}</select></label>
+<label><input type="checkbox" name="Input.DeleteData" value="true" checked="@Model.Input.DeleteData"/> Delete with VM</label>
+</div>

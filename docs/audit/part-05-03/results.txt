@@ -1,0 +1,53 @@
+  AzureScope.Core -> ./src/AzureScope.Core/bin/Debug/net10.0/AzureScope.Core.dll
+  AzureScope.Infrastructure -> ./src/AzureScope.Infrastructure/bin/Debug/net10.0/AzureScope.Infrastructure.dll
+  AzureScope.Simulation -> ./src/AzureScope.Simulation/bin/Debug/net10.0/AzureScope.Simulation.dll
+  AzureScope.Web -> ./src/AzureScope.Web/bin/Debug/net10.0/AzureScope.Web.dll
+  AzureScope.Tests -> ./tests/AzureScope.Tests/bin/Debug/net10.0/AzureScope.Tests.dll
+    0 Uyarı
+    0 Hata
+Başarılı!  - Başarısız:     0, Başarılı:   140, Atlanan:     0, Toplam:   140, Süre: 3 s - AzureScope.Tests.dll (net10.0)
+  AzureScope.Core -> ./src/AzureScope.Core/bin/Release/net10.0/AzureScope.Core.dll
+  AzureScope.Simulation -> ./src/AzureScope.Simulation/bin/Release/net10.0/AzureScope.Simulation.dll
+  AzureScope.Infrastructure -> ./src/AzureScope.Infrastructure/bin/Release/net10.0/AzureScope.Infrastructure.dll
+  AzureScope.Web -> ./src/AzureScope.Web/bin/Release/net10.0/AzureScope.Web.dll
+  AzureScope.Tests -> ./tests/AzureScope.Tests/bin/Release/net10.0/AzureScope.Tests.dll
+    0 Uyarı
+    0 Hata
+Başarılı!  - Başarısız:     0, Başarılı:   140, Atlanan:     0, Toplam:   140, Süre: 3 s - AzureScope.Tests.dll (net10.0)
+PASS restart, peerings, addressing and VM dependencies
+PASS mixed
+PASS guardrails
+PASS service-navigation
+PASS portal-smoke
+PASS shell-controls
+PASS networking
+PASS compute
+PASS unrelated group preserved, zero live dependents, integrity ok, no FK violations
+PASS ASPNETCORE_URLS http://127.0.0.1:56314
+PASS Kestrel__Endpoints__Test__Url http://[::1]:56315
+PASS documented command localhost:5100
+[
+  'en',
+  216,
+  31,
+  '13px',
+  'Create a resource\n' +
+    'Microsoft Entra ID\n' +
+    'Load balancer\n' +
+    'Virtual network\n' +
+    'Virtual machines\n' +
+    'Quickstart Center\n' +
+    'Foundry\n' +
+    'Kubernetes services\n' +
+    'App Services\n' +
+    'More services'
+]
+PASS second subscription selection, reset, review and persisted owner
+PASS guardrails
+PASS fictional extra field absent from response, current database dump and server logs; no console or outbound errors
+preserved|rg-unrelated
+migration|202612170001_ResourceManagement
+migration|202612180001_Networking
+migration|20261218000200_Compute
+FK violations|0
+ok

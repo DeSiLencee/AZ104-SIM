@@ -1,0 +1,35 @@
+@page "/all-services"
+@using AzureScope.Web.Portal
+@{
+    ViewData["Title"] = "All services";
+}
+<h1>All services</h1>
+<div class="split">
+    <nav aria-label="Service categories" class="side-list">
+        <button type="button" data-category="" aria-pressed="true">All</button>
+        @foreach (var group in ServiceCatalog.All.Select(s => s.Category).Distinct())
+        {
+            <button type="button" data-category="@group" aria-pressed="false">@group</button>
+        }
+    </nav>
+    <section aria-label="Service catalog">
+        <label for="service-filter">Filter services</label>
+        <input id="service-filter" type="search" placeholder="Filter services" />
+        <p id="no-services" role="status" hidden>No services match your search.</p>
+        @foreach (var group in ServiceCatalog.All.GroupBy(s => s.Category))
+        {
+            <section data-service-group>
+                <h2>@group.Key</h2>
+                <ul class="service-list">
+                    @foreach (var service in group.OrderBy(s => s.Name))
+                    {
+                        <li data-service-row="@service.Id">
+                            <a href="@service.Route"><svg aria-hidden="true"><use href="/icons/portal.svg#@service.Symbol"/></svg>@service.Name</a>
+                            <button type="button" data-favorite="@service.Id" aria-label="Favorite @service.Name" aria-pressed="false"><svg aria-hidden="true"><use href="/icons/portal.svg#star"/></svg></button>
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+    </section>
+</div>

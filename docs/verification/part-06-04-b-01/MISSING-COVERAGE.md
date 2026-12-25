@@ -1,0 +1,5 @@
+# Outstanding evidence
+
+Use partial and unverified rows as the work queue. Unverified means mapping remains open even where the numbered fixture ran. Check valid privileged substitute identity beyond the random field probe. Verify unknown handlers separately from missing definitions. Exercise foreign subscriptions, multiple pages with hidden rows and exported payloads across scopes. Steps 38 and 28 check one visible row and one IAM download. Step 108 covers a token after switching within one page. Add two-tab stale mutation coverage. Verify mixed deletion rollback and external bind rejection independently.
+
+Composite A and B creation, C disk changes, H role scope changes and J cleanup retain conditional restrictions. VM Owner deletion proves a simulator block only. D resize denial 52, E association evidence pending, F linked denial 87, G assignment setup 8 and I group deletion revision checks in DynamicGroup provide limited evidence. Require independent success, denial, linked denial where applicable and invalid-input checks before expanding any claim.

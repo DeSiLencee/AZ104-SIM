@@ -1,0 +1,6 @@
+    0 Uyarı
+    0 Hata
+Başarılı!  - Başarısız:     0, Başarılı:   152, Atlanan:     0, Toplam:   152, Süre: 3 s - AzureScope.Tests.dll (net10.0)
+    0 Uyarı
+    0 Hata
+Başarılı!  - Başarısız:     0, Başarılı:   152, Atlanan:     0, Toplam:   152, Süre: 3 s - AzureScope.Tests.dll (net10.0)

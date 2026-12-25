@@ -1,0 +1,6 @@
+  AzureScope.Core -> /Users/silence/Projects/AzureScope/src/AzureScope.Core/bin/Debug/net10.0/AzureScope.Core.dll
+  AzureScope.Infrastructure -> /Users/silence/Projects/AzureScope/src/AzureScope.Infrastructure/bin/Debug/net10.0/AzureScope.Infrastructure.dll
+  AzureScope.Simulation -> /Users/silence/Projects/AzureScope/src/AzureScope.Simulation/bin/Debug/net10.0/AzureScope.Simulation.dll
+/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/Shared/_CreateStorage.cshtml(112,6): error RZ1010: Unexpected "{" after "@" character. Once inside the body of a code block (@if {}, @{}, etc.) you do not need to use "@{" to switch to code. [/Users/silence/Projects/AzureScope/src/AzureScope.Web/AzureScope.Web.csproj]
+/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/Shared/_Storage.cshtml(42,6): error RZ1010: Unexpected "{" after "@" character. Once inside the body of a code block (@if {}, @{}, etc.) you do not need to use "@{" to switch to code. [/Users/silence/Projects/AzureScope/src/AzureScope.Web/AzureScope.Web.csproj]
+/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/Shared/_Storage.cshtml(90,6): error RZ1010: Unexpected "{" after "@" character. Once inside the body of a code block (@if {}, @{}, etc.) you do not need to use "@{" to switch to code. [/Users/silence/Projects/AzureScope/src/AzureScope.Web/AzureScope.Web.csproj]

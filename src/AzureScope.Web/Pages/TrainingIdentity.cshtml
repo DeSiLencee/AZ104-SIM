@@ -1,0 +1,58 @@
+@page "/training-identity"
+@model TrainingIdentityModel
+@using AzureScope.Simulation.Identity
+@{
+    ViewData["Title"] = "Switch simulated identity";
+    if (Model.EntraReturn != null) Layout = "/Pages/Entra/_EntraLayout.cshtml";
+}
+<section class="training-picker">
+<h1>Switch simulated identity</h1>
+<p>AzureScope training account · @Model.Current.Directory</p>
+<partial name="/Pages/Shared/_TrainingAccount.cshtml" model="Model.ReturnPath"/>
+@if (Model.Error != null){<p role="alert" class="training-error">@Model.Error</p>}
+@if (Model.Current.Mode != IdentityMode.RecoveryRequired)
+{
+    @if (Model.Selection is {} selection)
+    {
+        <h2>Use @selection.DisplayName?</h2>
+        <p>@selection.Upn · @selection.UserType</p>
+        <p>This identity applies to all tabs in this browser session.</p>
+        <form method="post" action="/training-identity" asp-antiforgery="true">
+            <input type="hidden" name="returnTo" value="@Model.ReturnPath"/>
+            <input type="hidden" name="user" value="@selection.Id"/>
+            <button class="primary" name="operation" value="select" disabled="@(TrainingIdentityService.Eligibility(selection)!=AccountState.Eligible)">Switch identity</button>
+            <a href="/training-identity?returnTo=@Uri.EscapeDataString(Model.ReturnPath)">Cancel selection</a>
+        </form>
+    }
+    else
+    {
+        <form method="get" action="/training-identity" class="training-search">
+            <input type="hidden" name="returnTo" value="@Model.ReturnPath"/>
+            <label for="identity-search">Search users</label>
+            <input type="search" name="q" id="identity-search" maxlength="256" value="@Model.Query" placeholder="Name, UPN or Object ID"/>
+            <button>Search</button><output aria-live="polite"></output>
+        </form>
+        <table class="training-users">
+        <thead><tr><th>Name</th><th>User principal name</th><th>Type</th><th>Status</th></tr></thead>
+        <tbody>
+        @foreach (var user in Model.Results)
+        {
+            var eligible = TrainingIdentityService.Eligibility(user) == AccountState.Eligible;
+            <tr><td>@if (eligible)
+                    {<a asp-page="/TrainingIdentity" asp-route-user="@user.Id" asp-route-returnTo="@Model.ReturnPath">@user.DisplayName</a>}
+                    else {<span>@user.DisplayName</span>}</td>
+                <td>@user.Upn</td><td>@user.UserType</td><td>@(user.ExternalState=="Pending acceptance" && user.Enabled?user.ExternalState:user.Status)</td></tr>
+        }
+        </tbody>
+        </table>
+        @if (Model.Results.Count == 0){<p>No matching users.</p>}
+        <div class="training-pages">
+        @if (Model.Index > 0){<a asp-route-index="@(Model.Index-1)" asp-route-q="@Model.Query" asp-route-returnTo="@Model.ReturnPath">Previous</a>}
+        <span>Page @(Model.Index+1) of @Model.Pages</span>
+        @if (Model.Index+1 < Model.Pages){<a asp-route-index="@(Model.Index+1)" asp-route-q="@Model.Query" asp-route-returnTo="@Model.ReturnPath">Next</a>}
+        </div>
+    }
+}
+<p><a href="@Model.ReturnPath">Close</a></p>
+</section>
+<script defer src="/js/training-identity.js" asp-append-version="true"></script>

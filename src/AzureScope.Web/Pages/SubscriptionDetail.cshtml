@@ -1,0 +1,9 @@
+@page "/subscriptions/{id:guid}"
+@model AzureScope.Web.Pages.SubscriptionDetailModel
+@{
+    ViewData["Title"] = Model.Subscription.Name;
+    ViewData["ParentLabel"] = "Subscriptions";
+    ViewData["ParentRoute"] = "/services/subscriptions";
+    ViewData["BladeContent"] = Model;
+}
+<partial name="_ResourceBlade" model="Model.Blade" />

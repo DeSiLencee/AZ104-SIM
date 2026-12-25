@@ -1,0 +1,8 @@
+@page "/services/resource-groups"
+@model AzureScope.Web.Pages.ResourceGroupsListModel
+@{
+    ViewData["Title"] = "Resource groups";
+}
+<h1 class="icon-title"><svg aria-hidden="true"><use href="/icons/portal.svg#svc-resource-groups"/></svg>Resource groups</h1>
+<p><a href="/activity-log">Activity log</a></p>
+<partial name="_ResourceList" model="@(Model.List with { Scope = Model.Filter })" />

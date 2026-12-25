@@ -1,0 +1,33 @@
+cleanup http://127.0.0.1:56121/
+cleanup http://127.0.0.1:56121/network/e6d98753-f0d5-431f-b0dc-aa114fed49fd
+cleanup http://127.0.0.1:56121/network/e6d98753-f0d5-431f-b0dc-aa114fed49fd?tab=Peerings
+cleanup http://127.0.0.1:56121/network/e6d98753-f0d5-431f-b0dc-aa114fed49fd?tab=Peerings&editor=DeletePeer&child=8d6365cf-aea5-4671-be7a-e5b00fc0222a
+cleanup http://127.0.0.1:56121/network/e6d98753-f0d5-431f-b0dc-aa114fed49fd?tab=Peerings
+cleanup http://127.0.0.1:56121/network/ac33d53c-e7ff-4bce-8323-eecb067d2ff7
+cleanup http://127.0.0.1:56121/network/ac33d53c-e7ff-4bce-8323-eecb067d2ff7?tab=Peerings
+cleanup http://127.0.0.1:56121/network/ac33d53c-e7ff-4bce-8323-eecb067d2ff7?tab=Peerings&editor=DeletePeer&child=17505d52-b84b-45bf-a2f2-b483dcf01bc7
+cleanup http://127.0.0.1:56121/network/ac33d53c-e7ff-4bce-8323-eecb067d2ff7?tab=Peerings
+cleanup http://127.0.0.1:56121/resource-groups/7917a911-d510-44b3-a538-239e1f0bb7fb
+cleanup http://127.0.0.1:56121/resource-groups/7917a911-d510-44b3-a538-239e1f0bb7fb?section=delete
+cleanup http://127.0.0.1:56121/services/resource-groups
+Home
+›
+Resource groups
+Resource groups
+
+Activity log
+
+Create
+Refresh
+Subscription filter — none selected shows all
+ AzureScope Lab Subscription Apply filter
+Filter items
+Location 
+All
+Name	Subscription	Location
+No resource groups to display.
+PASS cleanup
+0
+0
+0
+ok

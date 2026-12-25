@@ -1,0 +1,38 @@
+  AzureScope.Core -> /private/tmp/as61verify/src/AzureScope.Core/bin/Debug/net10.0/AzureScope.Core.dll
+  AzureScope.Infrastructure -> /private/tmp/as61verify/src/AzureScope.Infrastructure/bin/Debug/net10.0/AzureScope.Infrastructure.dll
+  AzureScope.Simulation -> /private/tmp/as61verify/src/AzureScope.Simulation/bin/Debug/net10.0/AzureScope.Simulation.dll
+  AzureScope.Web -> /private/tmp/as61verify/src/AzureScope.Web/bin/Debug/net10.0/AzureScope.Web.dll
+  AzureScope.Tests -> /private/tmp/as61verify/tests/AzureScope.Tests/bin/Debug/net10.0/AzureScope.Tests.dll
+    0 Uyarı
+    0 Hata
+Başarılı!  - Başarısız:     0, Başarılı:   165, Atlanan:     0, Toplam:   165, Süre: 5 s - AzureScope.Tests.dll (net10.0)
+  AzureScope.Core -> /private/tmp/as61verify/src/AzureScope.Core/bin/Release/net10.0/AzureScope.Core.dll
+  AzureScope.Infrastructure -> /private/tmp/as61verify/src/AzureScope.Infrastructure/bin/Release/net10.0/AzureScope.Infrastructure.dll
+  AzureScope.Simulation -> /private/tmp/as61verify/src/AzureScope.Simulation/bin/Release/net10.0/AzureScope.Simulation.dll
+  AzureScope.Web -> /private/tmp/as61verify/src/AzureScope.Web/bin/Release/net10.0/AzureScope.Web.dll
+  AzureScope.Tests -> /private/tmp/as61verify/tests/AzureScope.Tests/bin/Release/net10.0/AzureScope.Tests.dll
+    0 Uyarı
+    0 Hata
+Başarılı!  - Başarısız:     0, Başarılı:   165, Atlanan:     0, Toplam:   165, Süre: 5 s - AzureScope.Tests.dll (net10.0)
+Şu kaynaklar kullanıldı:
+   https://api.nuget.org/v3/index.json
+
+Belirtilen `AzureScope.Web` projesinin geçerli kaynaklarda güvenlik açığı olan paketi yok.
+Belirtilen `AzureScope.Core` projesinin geçerli kaynaklarda güvenlik açığı olan paketi yok.
+Belirtilen `AzureScope.Infrastructure` projesinin geçerli kaynaklarda güvenlik açığı olan paketi yok.
+Belirtilen `AzureScope.Simulation` projesinin geçerli kaynaklarda güvenlik açığı olan paketi yok.
+Belirtilen `AzureScope.Tests` projesinin geçerli kaynaklarda güvenlik açığı olan paketi yok.
+PASS restart, peerings, addressing and VM dependencies
+PASS 43 steps 49b15070-fbcc-45bf-99fc-ded800a53e01 6c601c6e-1ccb-4e8e-8381-06714aac67d4 5d2dbfa1-7b0e-48f1-8d15-852c72c79887
+PASS entra
+PASS restart, peerings, addressing and VM dependencies
+PASS 36 group steps
+PASS groups
+PASS mixed
+PASS guardrails
+PASS service-navigation
+PASS portal-smoke
+PASS shell-controls
+PASS networking
+PASS compute
+PASS unrelated group preserved, zero live dependents, integrity ok, no FK violations

@@ -1,0 +1,60 @@
+@model StorageSettings
+@{ var protection = StoragePolicy.Find(Model) == null ? null : StoragePolicy.Capabilities(Model); }
+<dl class="essentials compute-summary">
+@if(StoragePolicy.Find(Model) is { } profile){
+<dt>Account type</dt><dd>@profile.Label</dd>
+<dt>Services</dt><dd>@profile.Services</dd>
+<dt>Performance</dt><dd>@Model.Performance</dd>
+<dt>Replication</dt><dd>@Model.Sku</dd>
+<dt>Account kind</dt><dd>@Model.Kind</dd>
+<dt>Access tier</dt><dd>@(Model.Tier ?? "—")</dd>
+@if(profile.Lake){
+<dt>Hierarchical namespace</dt><dd>@(Model.Hns ? "Enabled" : "Disabled")</dd>
+<dt>SFTP</dt><dd>@(Model.Sftp ? "Enabled" : "Disabled")</dd>
+<dt>Blob NFS v3</dt><dd>@(Model.Nfs ? "Enabled" : "Disabled")</dd>
+}
+@if(profile.BlobPolicy){
+<dt>Permitted scope for copy operations</dt><dd>@(Model.CopyScope switch { "AAD" => "Same Microsoft Entra tenant", "PrivateLink" => "Private links to the same virtual network", _ => "Any storage account" })</dd>
+@if(!Model.Hns){
+<dt>Allow cross-tenant replication</dt><dd>@(Model.CrossTenant ? "Yes" : "No")</dd>
+}
+}
+<dt>Secure transfer required</dt><dd>@(Model.Secure?"Enabled":"Disabled")</dd>
+<dt>Allow blob anonymous access</dt><dd>@(Model.Anonymous?"Enabled":"Disabled")</dd>
+<dt>Storage account key access</dt><dd>@(Model.SharedKey?"Enabled":"Disabled")</dd>
+<dt>Default to Microsoft Entra authorization</dt><dd>@(Model.Entra?"Yes":"No")</dd>
+<dt>Minimum TLS version</dt><dd>@Model.Tls</dd>
+<dt>Public network access</dt><dd>@(Model.PublicAccess == "Disabled" ? "Disabled" :
+    Model.Firewall.DefaultAction == "Deny" ? "Enabled from selected networks" : "Enabled from all networks")</dd>
+<dt>Firewall default action</dt><dd>@Model.Firewall.DefaultAction</dd>
+<dt>IP address rules</dt><dd style="white-space: pre-line">@(Model.Firewall.IpRules ?? "None")</dd>
+<dt>Visible virtual network rules</dt><dd>@(ViewData["RuleCount"] ?? 0)</dd>
+<dt>Exceptions</dt><dd>Trusted services · @(Model.Firewall.AzureServices ? "Yes" : "No") · Logging · @(Model.Firewall.Logging ? "Yes" : "No") · Metrics · @(Model.Firewall.Metrics ? "Yes" : "No")</dd>
+<dt>Routing preference</dt><dd>@Model.Routing network routing</dd>
+<dt>Route-specific endpoint preferences</dt><dd>Microsoft · @(Model.Firewall.PublishMicrosoft ? "Yes" : "No") · Internet · @(Model.Firewall.PublishInternet ? "Yes" : "No") (configuration only)</dd>
+
+@if(protection?.Blobs == true && ViewData["ReadBlobs"] is not false){
+    <dt>Blob soft delete</dt><dd>@(Model.BlobDays is int days ? days+" days" : "Disabled")</dd>
+}
+<dt>Encryption type</dt><dd>Microsoft-managed keys</dd>
+<dt>Infrastructure encryption</dt><dd>@(Model.Infrastructure?"Enabled":"Disabled")</dd>
+}
+@if(protection?.Blobs == true && ViewData["ReadBlobs"] is not false){
+    <dt>Container soft delete (days)</dt><dd>@(Model.ContainerDays?.ToString() ?? "Disabled")</dd>
+}
+@if(protection?.Files == true && ViewData["ReadFiles"] is not false){
+    <dt>File share soft delete (days)</dt><dd>@(Model.ShareDays?.ToString() ?? "Disabled")</dd>
+}
+@if(protection?.Tracking == true && ViewData["ReadBlobs"] is not false){
+    <dt>Blob versioning</dt><dd>@(Model.Versioning ? "Enabled" : "Disabled")</dd>
+}
+@if(protection?.Tracking == true && ViewData["ReadBlobs"] is not false){
+    <dt>Blob change feed retention (days)</dt><dd>@(Model.ChangeFeed ? Model.ChangeFeedDays?.ToString() ?? "Indefinite" : "Disabled")</dd>
+}
+@if(protection?.Restore == true && ViewData["ReadBlobs"] is not false){
+    <dt>Point-in-time restore (days)</dt><dd>@(Model.RestoreDays?.ToString() ?? "Disabled")</dd>
+}
+@if(protection?.Tracking == true && ViewData["ReadBlobs"] is not false){
+<dt>Version-level immutability support</dt><dd>@(Model.ImmutableVersions ? "Enabled" : "Disabled")</dd>
+}
+</dl>

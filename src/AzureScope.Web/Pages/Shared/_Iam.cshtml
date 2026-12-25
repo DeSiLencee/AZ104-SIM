@@ -1,0 +1,70 @@
+@model Guid
+@inject IamService Service
+@inject PortalInventory Inventory
+@{
+    var scope=await Service.Scope(Model);
+    ViewData["IamScope"]=scope;
+    var roles=Context.Request.Query["view"]=="roles";
+    var check=Context.Request.Query["view"]=="check";
+    var mayRead = await Inventory.Can(Model, "Microsoft.Authorization/roleAssignments/read");
+    var seeRoles = await Inventory.Can(Model, "Microsoft.Authorization/roleDefinitions/read");
+    var assign = await Inventory.Can(Model, IamService.Write);
+    var remove = await Inventory.Can(Model, IamService.Delete);
+    var manageRoles = await Inventory.Can(Model, IamService.DefinitionWrite);
+    var rows=!mayRead||!seeRoles||roles||check?Array.Empty<Origin>():await Service.Discover(Model);
+    var checkUrl=scope.IamUrl+"&view=check";
+    var people=!mayRead||!seeRoles||roles||check?new Dictionary<Guid,Candidate>():await Service.Candidates();
+}
+<link rel="stylesheet" href="/css/iam.css" asp-append-version="true"/>
+<div class="iam">
+@if(TempData["IamNotice"] is string message){<p class="availability" role="status">@message</p>}
+@if(TempData["IamError"] is string error){<p class="validation-error" role="alert">@error</p>}
+<div class="command-bar">
+@if(assign || manageRoles){<details class="add-menu"><summary>＋ Add ▾</summary>@if(assign){<a href="/iam/@scope.Id">Add role assignment</a>}
+@if(manageRoles && scope.Kind is ("Subscription" or "Group")){<a href="/custom-roles/@scope.Id">Add custom role</a>}</details>}
+@if(mayRead && seeRoles && !roles && !check){<button id="download-iam">↓ Download role assignments</button>}
+<a href="@(check?checkUrl:roles?scope.IamUrl+"&view=roles":scope.AssignmentsUrl)">↻ Refresh</a>
+@if(!roles && !check){<button id="remove-iam" disabled>× Remove</button>}
+</div>
+<nav class="iam-tabs">
+<a href="@checkUrl" aria-current="@(check?"page":null)">Check access</a>
+<a aria-current="@(!roles && !check?"page":null)" href="@scope.AssignmentsUrl">Role assignments</a>
+<a aria-current="@(roles?"page":null)" href="@(scope.IamUrl+"&view=roles")">Roles</a>
+<button disabled title="Unavailable in the simulator">Deny assignments</button></nav>
+<p class="muted">@(await Inventory.SubscriptionLabel(scope.Subscription.Id)) @if(scope.Group!=null){<span> / @scope.Group.Name</span>} · @scope.Type · @scope.Name</p>
+@if(!check && (!seeRoles || !roles && !mayRead)){<p>Access to this view requires the applicable IAM read permissions.</p>}else if(check){<partial name="_CheckAccess" model="scope"/>}else if(roles){
+    <partial name="_Roles" model="false"/>
+}else{
+
+<div class="iam-filters"><input id="assignment-search" type="search" placeholder="Search by name or email"/>
+<label>Type <select id="principal-filter"><option value="">All</option><option>User</option><option>Group</option></select></label>
+<label>Role <select id="assignment-role"><option value="">All</option>@foreach(var role in (await Service.Definitions()).Where(r=>r.Available(scope.ArmId))){<option>@role.Name</option>}</select></label>
+<label>Scope <select id="scope-filter"><option value="">All scopes</option><option value="direct">This resource</option><option value="inherited">Inherited</option></select></label>
+<label>Group by <select id="group-by"><option>None</option><option>Role</option></select></label></div>
+<p id="assignment-count"></p>
+<form method="post" asp-antiforgery="true" action="/iam/@scope.Id" id="assignments">
+<input type="hidden" name="arm" value="@scope.ArmId"/>
+<div class="iam-scroll"><table><thead><tr><th><input id="select-page" type="checkbox" aria-label="Select page"/></th>
+@foreach(var h in new[]{"Name","Type","Role","Scope","Condition","Description"}){<th><button type="button" data-sort>@h</button></th>}
+</tr></thead><tbody>
+@foreach(var origin in rows){
+    var r=origin.Row;
+    var person=people.GetValueOrDefault(r.PrincipalId);
+    var role=origin.Role;
+    var name=person?.Name??"Identity not found";
+    <tr data-person="@r.PrincipalId" data-identity="@name" data-id="@r.ResourceId" data-scope="@r.Scope" data-origin="@(origin.Inherited?"inherited":"direct")">
+    <td><input type="checkbox" disabled="@(origin.Inherited || !remove)" title="@(origin.Inherited?"Remove at the source scope":null)" name="selected" value="@r.Id:@r.Version" aria-label="Select @name @role?.Name"/></td>
+    <td>@if(person!=null){<a href="@person.Route">@name</a><small>@(Inventory.Operator ? person.Detail : person.Type)</small>}else{<span>@name</span>}<small>@r.PrincipalId</small></td>
+    <td>@r.PrincipalType</td><td>@if(role!=null){<button type="button" class="iam-link" data-detail="@r.RoleId">@role.Name</button>}else{<span>Role unavailable</span>}</td>
+    <td title="@r.Scope">@if(origin.Inherited){<a href="@origin.Source.AssignmentsUrl">@origin.Label</a>}else{<span>This resource</span>}</td><td>None</td><td>@r.Description</td></tr>
+}
+</tbody></table></div>
+<p id="iam-empty">No matching role assignments.</p>
+<div class="iam-filters"><button id="previous" type="button">Previous</button><span id="page-num"></span><button id="next" type="button">Next</button></div>
+<dialog id="remove-confirm"><h2>Remove role assignments</h2><p>Remove these direct assignments from @scope.Name?</p><ul></ul>
+<button class="primary" name="operation" value="remove">Yes</button> <button type="button" data-close-iam>No</button></dialog>
+</form>
+}
+@if(seeRoles){<partial name="_RolePane"/>}
+</div>
+<script defer src="/js/iam.js" asp-append-version="true"></script>
