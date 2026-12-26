@@ -55,3 +55,17 @@ Use a disposable Standard GPv2 account with a flat namespace, public access Enab
 7. Restart only the temporary application and verify contents, assignments, versions, snapshots, policies, activity attribution and isolation. Capture the normal entry path and denial states in both themes. Compare against the screenshots listed in PACKAGE-AB-IMPLEMENTATION.md. Record observed results and remaining visual differences before owner acceptance.
 
 Keep Package C and Part 8 pending until the owner reviews execution evidence and the remaining Package A+B limitations.
+
+## Package A+B history continuation
+
+PARTIALLY IMPLEMENTED. Earlier entries describe earlier source. See [Package A+B completion](PACKAGE-AB-COMPLETION.md) for current boundaries, references and owner evidence. Run the focused commands there including StorageHistory and the HTTP workflow, then full Debug and Release. Use scenarios A–H after the owner deferral ends.
+
+
+## Closure 1 · replication and regional recovery
+
+R1–R7 are partially implemented. See the scope, owner commands and remaining gaps in [Closure 1](CLOSURE-1-REPLICATION-DR.md). Source only. Owner execution pending.
+
+
+## Closure 1.1 · recovery
+
+HF1 passed 390/390 in Debug and Release. Use the linked recovery and upgrade filters, then both complete configurations. Browser scenarios stay deferred until the end of Part 7. See [Closure 1.1 recovery](CLOSURE-1-1-RECOVERY.md).

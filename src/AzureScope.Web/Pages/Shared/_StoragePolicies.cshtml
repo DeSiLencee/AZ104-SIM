@@ -1,23 +1,179 @@
 @model StoragePoliciesModel
 <nav><a href="@Model.Account.Route">@Model.Account.Name</a> / @Model.Title</nav>
 
-@if(Model.Replication){
+@if(Model.Geographic){
+    <h2>Geo-replication</h2>
+    <dl><dt>Primary location</dt><dd>@Model.Account.Location</dd>
+    <dt>Redundancy</dt><dd>@(Model.Account.Settings.ReadAccess ? "RA-" : "")@Model.Account.Settings.Redundancy</dd>
+    <dt>Last Sync Time (simulation)</dt><dd>@(Model.Initialized ? Model.Secondary?.Synced.ToString("u") : "Unavailable")</dd></dl>
+    @if(Model.PendingEvents is long pending){
+        <p>Local journal events since synchronization · @pending. This count excludes collection changes.</p>
+    }
+    <p>Secondary location · @(Model.Account.Settings.Redundancy is "GRS" or "GZRS" ? AzureScope.Infrastructure.StoragePolicies.Pair(Model.Account.Location) : "Unavailable")</p>
+    <p role="status">@TempData["Retention"]</p>
+    @if(Model.Retention is { } preview){
+        <details><summary>Change feed retention (simulation)</summary>
+        <p>@preview.At.ToString("u") · @preview.Eligible eligible · @preview.Protected within retention or awaiting delivery. Versions, snapshots and recovery images retain independent references.</p>
+        <p>Excluded · @preview.Unexpired within retention · @preview.Recovery restore window · @preview.Delivery pending replication.</p>
+        <p>Independent references on eligible feed events (may overlap) · @preview.Live live · @preview.Historical historical · @preview.Images regional · @preview.Offline safeguarded · @preview.Held held. Expiring visibility preserves those references.</p>
+        <p>Journal records removed since recovery upgrade for current containers · @preview.Unavailable. Earlier coverage is unknown.</p>
+        <form method="post">
+            <input type="hidden" name="version" value="@Model.Account.Version"/>
+            <input type="hidden" name="evaluatedTicks" value="@preview.At.Ticks"/>
+            <input type="hidden" name="expected" value="@preview.Eligible"/>
+            <input type="hidden" name="boundary" value="@preview.Boundary"/>
+            <label><input required type="checkbox" name="confirm" value="true"/> Expire eligible feed records</label>
+            <button name="action" value="expire" disabled="@(preview.Eligible == 0)">Apply retention</button>
+        </form></details>
+    }
+    @if(Model.Promotion is { } op){
+        <p role="status">Account failover · @op.Mode · @op.State · @op.Origin · @op.Requested.ToString("u")</p>
+    }
+    @if(Model.History.Count > 0){
+        <details>
+            <summary>Recovery history (simulation)</summary>
+            <table>
+                <thead><tr><th>Time (UTC)</th><th>Action</th><th>Status</th><th>Location</th><th>Redundancy</th><th>Last sync</th><th>Caller</th><th>Correlation</th></tr></thead>
+                <tbody>
+                @foreach(var item in Model.History){
+                    <tr><td>@item.Recorded.ToString("u")</td><td>@item.Action</td><td>@item.Result</td>
+                        <td>@item.Origin → @item.Region</td><td>@item.Before → @item.After</td>
+                        <td>@item.Synced?.ToString("u")</td><td>@item.Caller</td><td>@item.Correlation</td></tr>
+                }
+                </tbody>
+            </table>
+        </details>
+        @if(Model.Operator){
+            <p role="status">@TempData["RecoveryResult"]</p>
+            <a href="?safeguards=true">Review offline safeguards (simulator only)</a>
+            @if(Context.Request.Query["safeguards"] == "true"){
+                <h3>Protected copies · Training Operator only</h3>
+                <p>Copy one payload into a new private container or share. Files use the original leaf name. Current inherited access applies. The offline copy stays protected.</p>
+                <table>
+                    <thead><tr><th>Created</th><th>Source</th><th>View</th><th>Bytes</th><th>Recovery destination</th></tr></thead>
+                    <tbody>
+                    @foreach(var row in Model.Offline){
+                        <tr><td>@row.Created.ToString("u")</td><td>@row.Collection / @row.Path</td><td>@row.View</td><td>@row.Length</td>
+                        <td>
+                        @if(row.Copied){
+                            <span>Copied · protected copy retained</span>
+                        }else{
+                            <form method="post">
+                                <input type="hidden" name="version" value="@Model.Account.Version"/>
+                                <input type="hidden" name="checkpoint" value="@row.Image"/>
+                                <input type="hidden" name="entry" value="@row.Entry"/>
+                                <label>New @(row.Files ? "share" : "container") name <input required name="name" maxlength="63"/></label>
+                                <label>Type copy <input required name="acknowledgment" pattern="copy"/></label>
+                                <label><input required type="checkbox" name="confirm" value="true"/> Confirm simulator copy</label>
+                                <button name="action" value="copyProtected">Copy</button>
+                            </form>
+                        }
+                        </td></tr>
+                    }
+                    </tbody>
+                </table>
+            }
+        }
+    }
+    @if(Model.CanFailover && !Model.Initialized && Model.Promotion is { State: "Pending" } legacy){
+        <form method="post">
+            <input type="hidden" name="version" value="@Model.Account.Version"/>
+            <input type="hidden" name="revision" value="@legacy.Revision"/>
+            <label><input type="checkbox" required name="confirm" value="true"/> Cancel the earlier request to refresh the regional image</label>
+            <button name="action" value="abandon">Cancel pending request</button>
+        </form>
+    }
+    @if(Model.CanFailover && Model.Conversion?.State != "Pending"){
+        <h2>Prepare for Customer-Managed failover</h2>
+        <p>Both regions must be available for planned failover. Resolve active conversions, object replication links, restore, offline tiers and immutability first. Planned failover also requires change feed off. The local promotion requires compatible access settings and quotas.</p>
+        @if(Model.Account.Settings.Redundancy is "LRS" or "ZRS"){
+            <p>Save a geo-redundant configuration and synchronize the new secondary before failback.</p>
+        }else if(!Model.Initialized){
+            <p>Synchronize the secondary to establish a recovery point.</p>
+        }else{
+            @if(Model.Promotion is { State:"Pending" } request){
+                <p>Resulting primary · @AzureScope.Infrastructure.StoragePolicies.Pair(request.Origin) · @(request.Mode == "unplanned" ? "LRS" : Model.Account.Settings.Redundancy)</p>
+            }
+            <p>Planned failover synchronizes both regions on completion. Unplanned failover rolls back blobs and files to the last sync, discards later online changes and switches to LRS. The simulator restores container and share generations from the checkpoint. Later collections go offline, including same-name replacements. Direct grants on deleted generations are not replayed.</p>
+            <form method="post">
+                <input type="hidden" name="version" value="@Model.Account.Version"/>
+                <input type="hidden" name="checkpoint" value="@Model.Secondary?.Revision"/>
+                <input type="hidden" name="revision" value="@Model.Promotion?.Revision"/>
+                <label><input required type="checkbox" name="confirm" value="true"/> I understand the impact and possible data loss.</label>
+                @if(Model.Promotion?.State == "Pending"){
+                    <label>Type yes to proceed <input name="acknowledgment" autocomplete="off"/></label>
+                    <button name="action" value="complete">Complete @(Model.Promotion?.Mode) failover (simulation)</button>
+                    <button name="action" value="abandon">Cancel local request</button>
+                }else{
+                    <button name="action" value="planned" disabled="@Model.Account.Settings.ChangeFeed">Request planned failover</button>
+                    <button name="action" value="unplanned">Request unplanned failover</button>
+                }
+            </form>
+        }
+    }
+    @if(Model.Conversion is { } conversion){
+        <p>Conversion · @conversion.Source → @conversion.Destination · @conversion.State · @conversion.Requested.ToString("u")</p>
+    }
+    @if(Model.Write && Model.Promotion?.State != "Pending" && Model.Proposed != null){
+        <form method="post">
+            <input type="hidden" name="version" value="@Model.Account.Version"/>
+            <input type="hidden" name="checkpoint" value="@Model.Conversion?.Revision"/>
+            <label><input required type="checkbox" name="confirm" value="true"/> Confirm @Model.Account.Settings.Redundancy → @Model.Proposed</label>
+            @if(Model.Conversion?.State == "Pending"){
+                <button name="action" value="finish">Complete conversion (simulation)</button>
+                <button name="action" value="cancel">Cancel local request</button>
+            }else if(Model.Write){<button name="action" value="request">Request conversion</button>}
+        </form>
+    }
+    @if(Model.Write && Model.Promotion?.State != "Pending" && Model.Conversion?.State != "Pending" && Model.Account.Settings.Redundancy is "GRS" or "GZRS"){
+        <form method="post">
+            <input type="hidden" name="version" value="@Model.Account.Version"/>
+            <input type="hidden" name="checkpoint" value="@Model.Secondary?.Revision"/>
+            <label><input required type="checkbox" name="confirm" value="true"/> Replace the local secondary checkpoint</label>
+            <button name="action" value="sync">Synchronize secondary (simulation)</button>
+            @if(Model.Secondary != null){
+                <button name="action" value="rebuild">Rebuild from current primary (simulation)</button>
+            }
+        </form>
+    }
+}else if(Model.Replication){
     if(Model.Write){
         <form method="post"><label>Source container <select required name="source">@foreach(var c in Model.Sources){<option value="@c.Id">@c.Name</option>}</select></label>
         <label>Destination account / container <select required name="destination">@foreach(var d in Model.Destinations){<option value="@d.Id">@d.Label</option>}</select></label>
-        <label>Prefix filter <input name="prefix"/></label><button name="action" value="save">Create policy</button></form>
+        <label>Prefix filter <input name="prefix"/></label><label><input type="checkbox" name="existing" value="true"/> Include existing blobs and retained versions</label> <label>Optional minimum modified time (UTC) <input name="since" type="datetime-local"/></label><button name="action" value="save">Create policy</button></form>
     }
-    <p>Local relationship configuration. Automatic change-feed delivery is unavailable.</p>
+    <p>Local simulation processes up to 64 journal records per batch. Source deletions remove the current destination version. Snapshots and tags are excluded.</p>
+    <p role="status">@TempData["Delivery"]</p>
+    @if(Model.Attempts.Count > 0){
+        <details><summary>Recent attempts (simulation)</summary>
+        <table><thead><tr><th>Rule</th><th>Source object / revision</th><th>Destination entry</th><th>Attempt time</th><th>Sequence</th><th>Prior checkpoint</th><th>Result</th></tr></thead>
+        <tbody>@foreach(var attempt in Model.Attempts){
+            <tr><td>@attempt.RuleId</td><td>@attempt.ObjectId / @attempt.SourceVersion</td><td>@attempt.DestinationEntry</td>
+            <td>@attempt.Recorded.ToString("u")</td><td>@attempt.Sequence</td><td>@attempt.PriorCursor</td>
+            <td>@attempt.Result @(attempt.Result switch { "Completed" => "", "Missing history" => "· rebaseline required", _ => "· review and retry" })</td></tr>
+        }</tbody></table></details>
+    }
     <table><thead><tr><th>Policy ID</th><th>Source</th><th>Destination</th><th>Prefix</th><th></th></tr></thead><tbody>
     @foreach(var link in Model.Links){
         <tr><td>@link.Id</td><td>@Model.Sources.Single(c => c.Id == link.SourceId).Name</td>
         <td>@Model.Destinations.Single(d => d.Id == link.DestinationId).Label</td><td>@link.Prefix</td><td>
         @if(Model.Write){<form method="post"><input type="hidden" name="rule" value="@link.Id"/><input type="hidden" name="source" value="@link.SourceId"/>
-            <input type="hidden" name="destination" value="@link.DestinationId"/><label>New source blob name <input required name="name"/></label>
-            <label><input required type="checkbox" name="confirm" value="true"/> Confirm destination copy</label>
-            <button name="action" value="copy">Simulate initial replication</button></form>}
-        @if(Model.Delete){<form method="post"><input type="hidden" name="rule" value="@link.Id"/><input type="hidden" name="source" value="@link.SourceId"/>
-            <input type="hidden" name="destination" value="@link.DestinationId"/><label><input required type="checkbox" name="confirm" value="true"/> Confirm</label>
+            <input type="hidden" name="destination" value="@link.DestinationId"/><input type="hidden" name="version" value="@link.Revision"/>
+            <label><input required type="checkbox" name="confirm" value="true"/> Confirm destination writes and deletions</label>
+            <button name="action" value="copy">Process pending changes (simulation)</button></form>}
+        @if(Model.Write && Model.ReadData){
+            <details><summary>Edit rule</summary>
+            <form method="post"><input type="hidden" name="rule" value="@link.Id"/>
+                <input type="hidden" name="source" value="@link.SourceId"/><input type="hidden" name="destination" value="@link.DestinationId"/>
+                <input type="hidden" name="version" value="@link.Revision"/>
+                <label>Prefix filter <input maxlength="1024" name="prefix" value="@link.Prefix"/></label>
+                <label><input required type="checkbox" name="confirm" value="true"/> Apply to future changes only</label>
+                <button name="action" value="edit">Save rule</button>
+            </form></details>
+        }
+        @if(Model.Delete){<form method="post"><input type="hidden" name="rule" value="@link.Id"/>
+            <input type="hidden" name="prefix" value="@link.Prefix"/><input type="hidden" name="source" value="@link.SourceId"/>
+            <input type="hidden" name="destination" value="@link.DestinationId"/><input type="hidden" name="version" value="@link.Revision"/><label><input required type="checkbox" name="confirm" value="true"/> Confirm</label>
             <button name="action" value="remove">Remove policy</button></form>}</td></tr>
     }</tbody></table>
 }else{
@@ -32,7 +188,10 @@
             <label>Apply rule to <select name="scope">@foreach(var target in new[]{"Current","Version","Blob snapshot"}){<option selected="@(target == r?.Scope)">@target</option>}</select></label>
             <label>Blob index tag key (current blobs) <input name="tagKey" value="@r?.TagKey"/></label>
             <label>Tag value equals <input name="tagValue" value="@r?.TagValue"/></label>
-            <label>Days since modification (current) or creation (history) <input type="number" min="0" max="36500" name="days" value="@(r?.Days ?? 30)"/></label>
+            <label>Age condition (current blobs)
+                <select name="creationAge"><option value="false">Last modified</option><option value="true" selected="@(r?.CreationAge == true)">Created</option></select>
+            </label>
+            <label>Days since selected time (history uses creation time) <input type="number" min="0" max="36500" name="days" value="@(r?.Days ?? 30)"/></label>
             <label>Action <select name="effect">@foreach(var a in new[]{"Cool","Cold","Archive","Delete"}){<option selected="@(a == r?.Action)">@a</option>}</select></label>
             @if(Model.Write){<button name="action" value="save">Save</button>}
             @if(r != null && Model.Delete){<label><input type="checkbox" name="confirm" value="true"/> Confirm removal</label><button name="action" value="remove">Remove rule</button>}

@@ -21,6 +21,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         {
             var current = change.Entity.Settings;
             var old = change.Property(a => a.Settings).OriginalValue;
+            if (old.Redundancy != current.Redundancy && current.Redundancy is ("ZRS" or "GZRS") &&
+                change.Entity.Location == "westus")
+                throw new Core.Networking.NetworkError("The West US recovery profile requires local or geo-redundant storage without zones.");
             if (old.Redundancy == "LRS" && current.Redundancy == "GRS" &&
                 await (from c in Set<Core.Compute.StorageCollection>() join e in Set<Core.Compute.StorageEntry>()
                     on c.Id equals e.CollectionId where c.AccountId == change.Entity.Id && e.Tier == "Archive" select e.Id).AnyAsync(cancellationToken))

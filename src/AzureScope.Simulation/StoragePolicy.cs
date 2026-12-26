@@ -52,10 +52,12 @@ public static class StoragePolicy
 
     public static void Validate(StorageSettings settings, string region)
     {
-        if (region is not ("eastus" or "westeurope"))
+        if (region is not ("eastus" or "westeurope" or "westus" or "northeurope"))
             throw new NetworkError("Choose East US or West Europe for this offline profile.");
         if (settings.Preference is not ("Blobs" or "Files" or "Tables" or "Queues"))
             throw new NetworkError("Select a preferred storage type.");
+        if (region == "westus" && settings.Redundancy is ("ZRS" or "GZRS"))
+            throw new NetworkError("The local West US recovery profile supports LRS and GRS only.");
         var profile = Resolve(settings);
         if (!profile.Redundancies.Contains(settings.Redundancy) ||
             settings.ReadAccess && !Geographic.Contains(settings.Redundancy))

@@ -150,8 +150,8 @@ public sealed partial class GroupTests
     [Fact]
     public void OperationFixturesPreservePlaneAndBlockBoundaries()
     {
-        Assert.Equal(119, Permissions.Operations.Count);
-        Assert.Equal(119, Permissions.Operations.Select(o => o.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal(120, Permissions.Operations.Count);
+        Assert.Equal(120, Permissions.Operations.Select(o => o.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.Equal(29, Permissions.Operations.Count(o => o.Provider == "Microsoft.Network" && !o.Data));
         Assert.Equal(14, Permissions.Operations.Count(o => o.Data));
         static bool Allows(string role,string id)=>Permissions.Inspect(Definition(role).Definition.GetProperty("permissions"),
@@ -163,6 +163,7 @@ public sealed partial class GroupTests
             Assert.False(Allows(role,Blob+"read"));
             Assert.True(Allows(role,"Microsoft.Storage/storageAccounts/blobServices/write"));
             Assert.True(Allows(role,"Microsoft.Storage/storageAccounts/write"));
+            Assert.True(Allows(role,"Microsoft.Storage/storageAccounts/failover/action"));
         }
         Assert.True(Allows("Storage Blob Data Reader",Blob+"read"));
         Assert.False(Allows("Storage Blob Data Reader",Blob+"write"));

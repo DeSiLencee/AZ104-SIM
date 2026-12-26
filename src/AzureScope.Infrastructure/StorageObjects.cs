@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 namespace AzureScope.Infrastructure;
 
 // Mutations share the caller's SQLite writer transaction with its final authorization check.
-public sealed class StorageObjects(AppDbContext db, TimeProvider clock, StorageLimits limits)
+public sealed partial class StorageObjects(AppDbContext db, TimeProvider clock, StorageLimits limits)
 {
     public const int UploadLimit = 8 * 1024 * 1024;
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
@@ -21,7 +21,7 @@ public sealed class StorageObjects(AppDbContext db, TimeProvider clock, StorageL
         RequireWriter();
         StorageNames.Collection(name);
         var standard = account.Settings is { Performance: "Standard", Kind: "StorageV2" };
-        if (files ? !standard && account.Settings is not { Performance: "Premium", Kind: "FileStorage" } : account.Settings.Hns || !(standard || account.Settings.Kind == "BlockBlobStorage"))
+        if (files ? !standard && account.Settings is not { Performance: "Premium", Kind: "FileStorage" } : !(standard || account.Settings.Kind == "BlockBlobStorage"))
             throw new InvalidDataException("This account profile is outside the local data service.");
         if (protocol != "SMB" && !(files && account.Settings.Kind == "FileStorage" && protocol == "NFS"))
             throw new InvalidDataException("The selected protocol is unavailable on this profile.");
@@ -37,7 +37,9 @@ public sealed class StorageObjects(AppDbContext db, TimeProvider clock, StorageL
             db.Add(service);
         }
         var collection = new StorageCollection { ServiceId = service.Id, AccountId = account.Id, Files = files, Name = name,
+            RestoreStart = !files && account.Settings.RestoreDays.HasValue ? Now : null,
             Created = Now, Protocol = protocol, Access = access, QuotaBytes = files ? quotaGiB << 30 : 0 };
+        collection.RootSquash = SquashMode(collection,null);
         db.Add(collection);
         // The collection id identifies its live view. Other views receive independent ids.
         db.Add(new StorageView { CollectionId = collection.Id, Id = collection.Id, Created = Now });
@@ -57,6 +59,42 @@ public sealed class StorageObjects(AppDbContext db, TimeProvider clock, StorageL
             throw new InvalidDataException("Choose supported settings. The local SMB profile supports 1–5120 GiB.");
     }
 
+    public static string? SquashMode(StorageCollection collection, string? requested)
+    {
+        if (!collection.Files || collection.Protocol != "NFS")
+        {
+            if (requested != null) throw new InvalidDataException("Root squash applies only to NFS shares.");
+            return null;
+        }
+        return requested switch
+        {
+            null => collection.RootSquash ?? "NoRootSquash",
+            "NoRootSquash" or "RootSquash" or "AllSquash" => requested,
+            _ => throw new InvalidDataException("Select a supported NFS root squash setting.")
+        };
+    }
+
+    public async Task ChangeContainerHold(StorageAccount account, StorageCollection collection, Guid expected, string? tag)
+    {
+        RequireWriter();
+        if (account.Id != collection.AccountId || collection.Version != expected || collection.Files ||
+            collection.Expires != null || account.Settings is { ImmutableVersions: true } or { Hns: true } ||
+            account.Settings.RestoreDays.HasValue || account.Settings.Kind is not ("StorageV2" or "BlockBlobStorage") ||
+            await db.Set<StorageReplicationRule>().AnyAsync(x => x.SourceId == collection.Id || x.DestinationId == collection.Id))
+            throw new InvalidDataException("Refresh and choose an eligible active container without replication or restore.");
+        if (tag == null ? collection.HoldTag == null : collection.HoldTag != null ||
+            tag.Length is < 3 or > 23 || tag.Any(ch => !char.IsAsciiLetterOrDigit(ch)))
+            throw new InvalidDataException("This local profile supports one hold tag of 3–23 alphanumeric characters.");
+        collection.HoldTag = tag;
+        collection.Version = Guid.NewGuid();
+    }
+
+    private static void CheckHold(StorageCollection collection)
+    {
+        if (collection.HoldTag != null)
+            throw new InvalidDataException("The container has an active legal hold.");
+    }
+
     public async Task<StorageEntry> Put(StorageAccount account, StorageCollection collection, string path,
         byte[]? bytes, string type, Guid? replace, bool overwrite)
     {
@@ -64,18 +102,21 @@ public sealed class StorageObjects(AppDbContext db, TimeProvider clock, StorageL
         if (collection.Protocol == "NFS" || collection.AccountId != account.Id || collection.Expires != null) throw new InvalidDataException("Unavailable collection.");
         var key = StorageNames.Key(path, collection.Files);
         var live = Entries(collection.Id, collection.Id);
-        if (collection.Files && key.LastIndexOf('/') is var slash && slash >= 0)
+        if ((collection.Files || account.Settings.Hns) && key.LastIndexOf('/') is var slash && slash >= 0)
         {
             var parent = key[..slash];
             if (!await live.AnyAsync(e => e.PathKey == parent && e.PayloadId == null))
                 throw new InvalidDataException("The directory is unavailable.");
         }
         var current = await live.SingleOrDefaultAsync(e => e.PathKey == key);
+        if (current != null) CheckHold(collection);
         if (current == null && replace.HasValue || current != null && (!overwrite || current.Version != replace ||
             current.PayloadId == null || bytes == null || current.Tier == "Archive"))
             throw new InvalidDataException("The name exists or the selected object changed. Refresh before replacing.");
-        if (!collection.Files && (bytes == null || account.Settings.ImmutableVersions && !account.Settings.Versioning))
+        if (!collection.Files && (!account.Settings.Hns && bytes == null || account.Settings.ImmutableVersions && !account.Settings.Versioning))
             throw new InvalidDataException("This operation requires an eligible versioning configuration and a block blob.");
+        if (!collection.Files && account.Settings.Hns && path.Split('/').Length > 61)
+            throw new InvalidDataException("Use up to 61 relative segments in the hierarchical namespace.");
         if (bytes?.Length > UploadLimit) throw new InvalidDataException("Upload exceeds the local limit.");
         var length = bytes?.LongLength ?? 0;
         if (collection.Files && await live.SumAsync(e => e.Length) - (current?.Length ?? 0) + length > collection.QuotaBytes)
@@ -84,8 +125,14 @@ public sealed class StorageObjects(AppDbContext db, TimeProvider clock, StorageL
         var reclaim = 0L;
         if (current?.PayloadId is Guid oldPayload && !retainsOld && !await db.Set<StorageEntry>()
             .AnyAsync(e => e.CollectionId == collection.Id && e.PayloadId == oldPayload && e.Id != current.Id))
-            reclaim = current.Length;
-        if (await db.Set<StoragePayload>().SumAsync(p => p.Length) - reclaim + length > limits.AggregateBytes)
+        {
+            if (!account.Settings.ChangeFeed && !await db.Set<StoragePin>().AnyAsync(x => x.CollectionId == collection.Id && x.PayloadId == oldPayload) &&
+                !await db.Set<StorageChange>().AnyAsync(x => x.CollectionId == collection.Id && x.PayloadId == oldPayload && x.Feed) &&
+                !await db.Set<StorageReplicaItem>().AnyAsync(r => r.CollectionId == collection.Id && r.PayloadId == oldPayload))
+                reclaim = current.Length;
+        }
+        var reserved = await db.Database.SqlQueryRaw<long>("SELECT COALESCE(SUM(Length),0) AS Value FROM StorageVault").SingleAsync();
+        if (await db.Set<StoragePayload>().SumAsync(p => p.Length) + reserved - reclaim + length > limits.AggregateBytes)
             throw new InvalidDataException("The local aggregate content limit would be exceeded.");
         if (current != null && !collection.Files)
             await Preserve(account, collection, current);
@@ -114,9 +161,19 @@ public sealed class StorageObjects(AppDbContext db, TimeProvider clock, StorageL
         return current;
     }
 
-    private async Task Release(Guid collection, Guid payload) =>
-        await db.Set<StoragePayload>().Where(p => p.CollectionId == collection && p.Id == payload &&
-            !db.Set<StorageEntry>().Any(e => e.CollectionId == collection && e.PayloadId == p.Id)).ExecuteDeleteAsync();
+    private Task Release(Guid collection, Guid payload) => CollectUnreferenced(collection,payload);
+
+    public async Task CollectUnreferenced(Guid collection, Guid? payload = null)
+    {
+        RequireWriter();
+        await db.Set<StoragePayload>().Where(p => p.CollectionId == collection && (!payload.HasValue || p.Id == payload) &&
+            !db.Set<StorageEntry>().Any(e => e.CollectionId == collection && e.PayloadId == p.Id) &&
+            !db.Set<StoragePin>().Any(x => x.CollectionId == collection && x.PayloadId == p.Id) &&
+            !db.Set<StorageReplicaItem>().Any(x => x.CollectionId == collection && x.PayloadId == p.Id) &&
+            !db.Set<StorageChange>().Any(x => x.CollectionId == collection && x.PayloadId == p.Id &&
+                (x.Feed || x.ViewId == collection && x.Operation != "Properties" && db.Set<StorageReplicationRule>().Any(r => r.SourceId == collection &&
+                    r.Cursor < x.Sequence && x.Path.Substring(0,r.Prefix.Length) == r.Prefix)))).ExecuteDeleteAsync();
+    }
 
     public async Task<byte[]> Download(StorageEntry entry, CancellationToken cancellation)
     {
@@ -131,32 +188,62 @@ public sealed class StorageObjects(AppDbContext db, TimeProvider clock, StorageL
     public async Task Metadata(StorageAccount account, StorageCollection collection, StorageEntry entry, string metadata)
     {
         RequireWriter();
+        CheckHold(collection);
         if (entry.CollectionId != collection.Id || entry.ViewId != collection.Id || collection.AccountId != account.Id ||
             entry.Tier == "Archive" || !collection.Files && account.Settings.ImmutableVersions)
             throw new InvalidDataException("Metadata cannot be changed here.");
-        if (!collection.Files) await Preserve(account, collection, entry);
+        if (!collection.Files && entry.PayloadId.HasValue) await Preserve(account, collection, entry);
         entry.Versioned = !collection.Files && account.Settings.Versioning;
         entry.Metadata = metadata;
         entry.Modified = Now;
         entry.Version = Guid.NewGuid();
     }
 
+    public async Task MoveTree(StorageAccount account, StorageCollection collection, StorageEntry entry, string destination)
+    {
+        RequireWriter();
+        if (collection.AccountId != account.Id || collection.Expires != null || entry.CollectionId != collection.Id ||
+            entry.ViewId != collection.Id || (collection.Files ? collection.Protocol != "SMB" : !account.Settings.Hns))
+            throw new InvalidDataException("Select a live SMB or hierarchical namespace path.");
+        var key = StorageNames.Key(destination,collection.Files);
+        if (!collection.Files && destination.Split('/').Length > 61)
+            throw new InvalidDataException("The destination has too many directory levels.");
+        var prefix = entry.PathKey + "/";
+        var live = Entries(collection.Id,collection.Id);
+        if (key.StartsWith(prefix,StringComparison.Ordinal) || await live.AnyAsync(x => x.PathKey == key && x.Id != entry.Id))
+            throw new InvalidDataException("Choose an unused destination outside the source directory.");
+        var slash = key.LastIndexOf('/');
+        if (slash >= 0 && !await live.AnyAsync(x => x.PayloadId == null && x.PathKey == key.Substring(0,slash)))
+            throw new InvalidDataException("Create the parent directory first.");
+        var affected = await live.Where(x => x.Id == entry.Id ||
+            (entry.PayloadId == null && x.PathKey.Substring(0,prefix.Length) == prefix)).ToListAsync();
+        if (affected.All(x => x.Id != entry.Id || x.Version != entry.Version))
+            throw new InvalidDataException("The selected path changed.");
+        if (!collection.Files && affected.Any(x => x.Tier == "Archive" || x.PendingTier != null))
+            throw new InvalidDataException("Finish rehydration before moving the selected hierarchy.");
+        var updates = affected.Select(x =>
+        {
+            var path = destination + x.Path[entry.Path.Length..];
+            if (!collection.Files && path.Split('/').Length > 61)
+                throw new InvalidDataException("The destination has too many directory levels.");
+            return (Entry: x, Path: path, Key: StorageNames.Key(path,collection.Files));
+        }).ToArray();
+        foreach (var update in updates)
+        {
+            update.Entry.Path = update.Path;
+            update.Entry.PathKey = update.Key;
+            update.Entry.Version = Guid.NewGuid();
+            update.Entry.Modified = Now;
+        }
+    }
+
     public async Task MoveFile(StorageCollection collection, StorageEntry entry, string path)
     {
         RequireWriter();
-        if (!collection.Files || entry.CollectionId != collection.Id || entry.ViewId != collection.Id || entry.PayloadId == null)
-            throw new InvalidDataException("Select a live file.");
-        var key = StorageNames.Key(path,true);
-        var current = Entries(collection.Id, collection.Id);
-        if (await current.AnyAsync(e => e.PathKey == key && e.Id != entry.Id))
-            throw new InvalidDataException("The destination name is already in use.");
-        var slash = key.LastIndexOf('/');
-        if (slash >= 0 && !await current.AnyAsync(e => e.PayloadId == null && e.PathKey == key.Substring(0,slash)))
-            throw new InvalidDataException("The destination directory is unavailable.");
-        entry.Path = path;
-        entry.PathKey = key;
-        entry.Version = Guid.NewGuid();
-        entry.Modified = Now;
+        if (!collection.Files || entry.PayloadId == null) throw new InvalidDataException("Select a live file.");
+        var account = await db.Set<StorageAccount>().SingleOrDefaultAsync(a => a.Id == collection.AccountId)
+            ?? throw new InvalidDataException("Refresh the share.");
+        await MoveTree(account,collection,entry,path);
     }
 
     private async Task Preserve(StorageAccount account, StorageCollection collection, StorageEntry current)
@@ -201,11 +288,13 @@ public sealed class StorageObjects(AppDbContext db, TimeProvider clock, StorageL
     public async Task Remove(StorageAccount account, StorageCollection collection, StorageEntry entry)
     {
         RequireWriter();
+        CheckHold(collection);
         if (collection.Id != entry.CollectionId || collection.AccountId != account.Id || entry.ViewId != collection.Id ||
             !collection.Files && account.Settings.ImmutableVersions) throw new InvalidDataException("Deletion unavailable.");
+        var childPrefix = entry.PathKey + "/";
         if (entry.PayloadId == null && await Entries(collection.Id, collection.Id)
-            .AnyAsync(e => e.PathKey.StartsWith(entry.PathKey + "/"))) throw new InvalidDataException("The directory must be empty.");
-        if (!collection.Files)
+            .AnyAsync(e => e.PathKey.Substring(0,childPrefix.Length) == childPrefix)) throw new InvalidDataException("The directory must be empty.");
+        if (!collection.Files && entry.PayloadId.HasValue)
         {
             if (await (from history in db.Set<StorageEntry>() join view in db.Set<StorageView>()
                 on new { history.CollectionId, Id = history.ViewId } equals new { view.CollectionId, view.Id }
@@ -235,14 +324,17 @@ public sealed class StorageObjects(AppDbContext db, TimeProvider clock, StorageL
         var key = StorageNames.Key(destination,collection.Files);
         var live = Entries(collection.Id,collection.Id);
         var current = await live.SingleOrDefaultAsync(e => e.PathKey == key);
+        if (current != null) CheckHold(collection);
         if (current?.Version != replace || current != null && (current.PayloadId == null || current.Tier == "Archive"))
             throw new InvalidDataException("The destination exists or changed. Refresh before replacing.");
-        if (collection.Files)
+        if (collection.Files || account.Settings.Hns)
         {
             var slash = key.LastIndexOf('/');
             if (slash >= 0 && !await live.AnyAsync(e => e.PathKey == key.Substring(0,slash) && e.PayloadId == null))
                 throw new InvalidDataException("Create the destination directory first.");
-            if (await live.SumAsync(e => e.Length) - (current?.Length ?? 0) + source.Length > collection.QuotaBytes)
+            if (!collection.Files && destination.Split('/').Length > 61)
+                throw new InvalidDataException("The destination has too many directory levels.");
+            if (collection.Files && await live.SumAsync(e => e.Length) - (current?.Length ?? 0) + source.Length > collection.QuotaBytes)
                 throw new InvalidDataException("The file share quota would be exceeded.");
         }
         var previous = current?.PayloadId;
@@ -269,7 +361,7 @@ public sealed class StorageObjects(AppDbContext db, TimeProvider clock, StorageL
     }
 
     public async Task ProtectVersion(StorageAccount account, StorageCollection collection, StorageEntry entry,
-        bool legalHold, bool enabled, int days)
+        bool legalHold, bool enabled, int days, bool lockPolicy = false)
     {
         RequireWriter();
         if (!account.Settings.ImmutableVersions || !account.Settings.Versioning || collection.AccountId != account.Id ||
@@ -283,11 +375,20 @@ public sealed class StorageObjects(AppDbContext db, TimeProvider clock, StorageL
             protection = new StorageVersionProtection { EntryId = entry.Id };
             db.Add(protection);
         }
-        if (legalHold) protection.LegalHold = enabled;
+        if (lockPolicy)
+        {
+            if (legalHold || !enabled || protection.Locked || protection.RetainUntil is not DateTime end || end <= Now)
+                throw new InvalidDataException("Select an active unlocked retention period before locking.");
+            protection.Locked = true;
+        }
+        else if (legalHold) protection.LegalHold = enabled;
         else
         {
-            if (enabled && days is < 1 or > 365) throw new InvalidDataException("Choose 1–365 days for the local unlocked retention policy.");
-            protection.RetainUntil = enabled ? Now.AddDays(days) : null;
+            if (enabled && days is (< 1 or > 365)) throw new InvalidDataException("Choose 1–365 days for the local unlocked retention policy.");
+            DateTime? proposed = enabled ? Now.AddDays(days) : null;
+            if (protection.Locked && (proposed == null || proposed <= protection.RetainUntil))
+                throw new InvalidDataException("Locked retention can only be extended.");
+            protection.RetainUntil = proposed;
         }
         if (!protection.LegalHold && protection.RetainUntil == null) db.Remove(protection);
         entry.Version = Guid.NewGuid();
@@ -296,6 +397,7 @@ public sealed class StorageObjects(AppDbContext db, TimeProvider clock, StorageL
     public async Task RetireView(StorageAccount account, StorageCollection collection, StorageView view)
     {
         RequireWriter();
+        CheckHold(collection);
         if (collection.AccountId != account.Id || view.CollectionId != collection.Id || view.Id == collection.Id)
             throw new InvalidDataException("Select eligible history.");
         var ids = Entries(collection.Id,view.Id).Select(e => e.Id);
@@ -322,7 +424,11 @@ public sealed class StorageObjects(AppDbContext db, TimeProvider clock, StorageL
     public async Task DeleteView(StorageCollection collection, StorageView view)
     {
         RequireWriter();
+        CheckHold(collection);
         if (view.CollectionId != collection.Id || view.Id == collection.Id) throw new InvalidDataException("Select a historical view.");
+        var ids = Entries(collection.Id,view.Id).Select(e => e.Id);
+        if (await db.Set<StorageVersionProtection>().AnyAsync(p => ids.Contains(p.EntryId)))
+            throw new InvalidDataException("Check protection and expiration before deleting history.");
         var payloads = await Entries(collection.Id, view.Id).Where(e => e.PayloadId != null)
             .Select(e => e.PayloadId!.Value).Distinct().ToListAsync();
         db.Remove(view);

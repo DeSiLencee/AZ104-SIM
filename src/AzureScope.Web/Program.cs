@@ -84,8 +84,8 @@ public partial class Program
         {
             var database = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             if (File.Exists(dbPath) && !builder.Configuration.GetValue<bool>("Storage:AllowExistingUpgrade") &&
-                database.Database.GetPendingMigrations().Contains("20261227000100_StorageData"))
-                throw new InvalidOperationException("Validate StorageData on a disposable copy before enabling Storage:AllowExistingUpgrade for this database.");
+                database.Database.GetPendingMigrations().Any(x => x is "20261228000100_StorageHistory" or "20261229000100_StorageContinuity" or "20261230000100_StorageRecovery"))
+                throw new InvalidOperationException("Validate StorageHistory, StorageContinuity and StorageRecovery on a disposable copy before enabling Storage:AllowExistingUpgrade for this database.");
             DatabaseInitializer.Initialize(database);
         }
 

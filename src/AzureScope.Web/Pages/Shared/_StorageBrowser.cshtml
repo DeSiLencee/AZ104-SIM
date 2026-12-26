@@ -23,7 +23,21 @@
 @if(Model.Iam){
     var iamTarget = c?.Id ?? Model.ServiceId!.Value;
     <partial name="_Iam" model="iamTarget"/>
+}else if(Model.SecondaryIndex){
+    <h2>Read-access secondary (simulation)</h2>
+    <a href="@Model.Link()">Return to primary</a>
+    @foreach(var container in Model.RegionalCollections){
+        <details><summary>@container.Name</summary>
+        @foreach(var item in Model.SecondaryRows.Where(x => x.CollectionId == container.Id)){
+            <p><a href="@(Model.Link(download:item.Id) + "&secondary=" + Model.SecondaryRevision)">@item.Path</a>
+                @item.Modified.ToString("u") · @item.Length bytes</p>
+        }
+        </details>
+    }
 }else{
+@if(c == null && Model.SecondaryRevision is Guid point){
+    <a href="@(Model.Link() + "&secondary=" + point)">Browse synchronized containers (simulation)</a>
+}
 <form method="get" class="command-bar">
     <input type="hidden" name="collection" value="@c?.Id"/><input type="hidden" name="view" value="@Model.Selected?.Id"/>
     <input type="hidden" name="folder" value="@Model.Folder"/>
@@ -42,7 +56,7 @@
             @if(Model.Premium){<input type="hidden" name="option" value="Premium"/>}else{<label>@(Model.Files ? "Access tier" : "Anonymous access level")
                 <select name="option">@foreach(var o in options){<option>@o</option>}</select></label>}
             @if(Model.Premium){<label>Provisioned storage (GiB) <input required type="number" name="quota" value="1024" min="100" max="102400"/></label>
-                <label>Protocol <select name="protocol"><option>SMB</option><option>NFS</option></select></label><p>NFS configuration only. Local file transfers use SMB semantics.</p>}
+                <label>Protocol <select name="protocol"><option>SMB</option><option>NFS</option></select></label><p>NFS configuration only. Local file operations use privileged REST backup permissions.</p>}
             else if(Model.Files){<label>Quota (GiB) <input type="number" name="quota" value="1" min="1" max="5120"/></label><p>Standard SMB · pay-as-you-go simulation</p>}
             <button class="primary" name="action" value="create">Create</button>
         </form></details>
@@ -51,7 +65,7 @@
     @foreach(var row in Model.Collections){
         <tr><td>@if(row.Expires == null){<a href="@Model.Link(row.Id)">@row.Name</a>}else{@row.Name}</td>
         <td>@if(row.Expires == null){<a href="@(Model.Link(row.Id) + "&iam=true")">Access control (IAM)</a>} @row.Access</td><td>Created @row.Created.ToString("u")
-        @if(Model.Files){<span> · @row.Protocol · @(row.QuotaBytes >> 30) GiB</span>}
+        @if(Model.Files){<span> · @row.Protocol @row.RootSquash · @(row.QuotaBytes >> 30) GiB</span>}
         @if(row.Expires != null){<span> · Deleted · retention ends @row.Expires.Value.ToString("u")</span>}
         </td><td><form method="post" action="@Model.Link(row.Id)" asp-antiforgery="true">
             <input type="hidden" name="version" value="@row.Version"/>
@@ -60,6 +74,13 @@
                 <select name="option" aria-label="Access setting">@foreach(var o in options){<option selected="@(o == row.Access)">@o</option>}</select>
                 @if(Model.Files){<label>Quota (GiB) <input type="number" name="quota" value="@(row.QuotaBytes >> 30)" min="@(Model.Premium ? 100 : 1)" max="@(Model.Premium ? 102400 : 5120)"/></label>}
                 <label>Metadata (JSON) <textarea name="metadata">@row.Metadata</textarea></label>
+                @if(Model.Files && row.Protocol == "NFS"){
+                    <label>Root squash <select name="squash">
+                        <option value="NoRootSquash" selected="@(row.RootSquash == "NoRootSquash")">No root squash</option>
+                        <option value="RootSquash" selected="@(row.RootSquash == "RootSquash")">Root squash</option>
+                        <option value="AllSquash" selected="@(row.RootSquash == "AllSquash")">All squash</option>
+                    </select></label>
+                }
                 <button name="action" value="settings">Save</button>}
                 @if(Model.Can(Model.ParentType,"delete")){
                     <label><input type="checkbox" name="confirm" value="true"/> Confirm deletion</label>
@@ -69,19 +90,57 @@
                 <button name="action" value="purge">Purge expired collection (simulation)</button>
             }else if(Model.Can(Model.ParentType,Model.Files ? "restore/action" : "write")){
                 <button name="action" value="recover">Restore</button>}
-        </form></td></tr>
+        </form>
+        @if(!Model.Files && row.Expires == null && !Model.Account.Settings.ImmutableVersions && !Model.Hierarchical && Model.Account.Settings.RestoreDays == null){
+            var command = row.HoldTag == null ? "setLegalHold" : "clearLegalHold";
+            <details><summary>Access policy · Legal hold @(row.HoldTag == null ? "Off" : "On")</summary>
+                @if(Model.Can(Model.ParentType,command + "/action")){
+                    <form method="post" action="@Model.Link(row.Id)" asp-antiforgery="true">
+                        <input type="hidden" name="version" value="@row.Version"/>
+                        @if(row.HoldTag == null){<label>Tag <input name="name" required minlength="3" maxlength="23"/></label>}
+                        else{<span>@row.HoldTag</span>}
+                        <label><input required type="checkbox" name="confirm" value="true"/> Confirm legal hold change</label>
+                        <button name="action" value="@command">@(row.HoldTag == null ? "Set legal hold" : "Clear legal hold")</button>
+                    </form>
+                }
+            </details>
+        }
+        </td></tr>
     }
     </tbody></table>
 }else{
     @if(Model.Selected != null && !live){<h2>@Model.Selected.Kind · @Model.Selected.Created.ToString("u")</h2>}
     @if(live && write){
+        @if(!Model.Files && c.HoldTag == null && c.RestoreStart.HasValue && Model.Account.Settings.RestoreDays.HasValue &&
+            Model.Can(StorageAccount.ResourceType,StorageBrowserModel.RestoreOperation) && Model.Can(Model.ObjectType,"delete") && Model.Can(Model.ObjectType,"read") && Model.Can(Model.ObjectType + "/tags","read")){
+            <details><summary>Point-in-time restore</summary>
+                <form method="post" asp-antiforgery="true" action="@Model.Link(c.Id)">
+                    <label>Blob name (single-blob range) <input required name="name"/></label>
+                    <label>Restore time (UTC) <input type="datetime-local" step="1" required name="option"/></label>
+                    <button name="action" value="previewRestore">Preview restore</button>
+                </form>
+                @foreach(var plan in Model.Restores){
+                    <form method="post" asp-antiforgery="true" action="@Model.Link(c.Id)">
+                        <input type="hidden" name="entry" value="@plan.Id"/>
+                        <input type="hidden" name="name" value="@plan.Path"/>
+                        <input type="hidden" name="option" value="@plan.Requested.ToString("yyyy-MM-ddTHH:mm:ss")"/>
+                        <span>@plan.Path · @plan.Requested.ToString("u") · @plan.Effect</span>
+                        @if(plan.Completed.HasValue){<span>Completed @plan.Completed.Value.ToString("u")</span>}
+                        else{
+                            <label><input required type="checkbox" name="confirm" value="true"/> Confirm this change</label>
+                            <button name="action" value="applyRestore">Restore (simulation)</button>
+                        }
+                    </form>
+                }
+            </details>
+        }
         <details><summary>Upload</summary>
         <form method="post" enctype="multipart/form-data" action="@Model.Link(c.Id, folder:Model.Folder)" asp-antiforgery="true">
             <label>Files <input type="file" name="upload" required/></label>
-            <label>@(Model.Files ? "File name" : "Blob name including optional folder") <input name="name" placeholder="Use uploaded file name"/></label>
+            <label>@(Model.Files ? "File name" : Model.Hierarchical ? "Blob name" : "Blob name including optional folder") <input name="name" placeholder="Use uploaded file name"/></label>
             <p>Local upload limit · 8 MiB</p><button class="primary" name="action" value="upload">Upload</button>
         </form></details>
-        @if(Model.Files){
+        @if(Model.Files || Model.Hierarchical){
         <form method="post" action="@Model.Link(c.Id, folder:Model.Folder)" asp-antiforgery="true">
             <label>Directory name <input name="name" required/></label><button name="action" value="mkdir">Add directory</button>
         </form>}
@@ -102,6 +161,14 @@
             <button name="action" value="deleteView">Delete history or purge expired record</button>
         </form>
     }
+    @if(live && Model.SecondaryRevision is Guid secondary){
+        <details><summary>Read-access secondary (simulation)</summary>
+        @foreach(var copy in Model.SecondaryRows){
+            <p><a href="@(Model.Link(c.Id,download:copy.Id) + "&secondary=" + secondary)">@copy.Path</a>
+            · @(copy.ViewId == c.Id ? "Current" : "Historical") · @copy.Modified.ToString("u") · @copy.Length B</p>
+        }
+        </details>
+    }
     <table><thead><tr><th>Name</th><th>Last modified</th><th>Size</th><th>Type</th><th>Access tier</th><th>Actions</th></tr></thead><tbody>
     @foreach(var folderName in Model.Folders){
         var next = Model.Folder.Length == 0 ? folderName : Model.Folder + "/" + folderName;
@@ -111,21 +178,28 @@
         <tr><td>@if(row.PayloadId == null){<a href="@Model.Link(c.Id,Model.Selected?.Id,row.Path)">@(row.Path.Split('/')[^1])/</a>}
         else{@(row.Path.Split('/')[^1])}</td>
         <td>@row.Modified.ToString("u")</td><td>@row.Length B</td><td>@(row.PayloadId == null ? "Directory" : row.ContentType)</td>
-        <td>@(Model.Files ? c.Access : row.Tier ?? (Model.Account.Settings.Tier + " (inferred)"))</td>
+        <td>@(row.PayloadId == null ? "—" : Model.Files ? c.Access : row.Tier ?? (Model.Account.Settings.Tier + " (inferred)"))</td>
         <td>@if(row.PayloadId != null && row.Tier != "Archive" && row.Expires == null){
             <a href="@Model.Link(c.Id,Model.Selected?.Id, download:row.Id)">Download</a>}
         <details><summary>Properties and actions</summary><p>Revision · @row.Version</p><p>Metadata · @row.Metadata</p>
+        @if(Model.DeliveryStatus.TryGetValue(row.Id,out var status)){<p>Object replication · @status</p>}
         <form method="post" enctype="multipart/form-data" action="@Model.Link(c.Id,Model.Selected?.Id,Model.Folder)" asp-antiforgery="true">
             <input type="hidden" name="entry" value="@row.Id"/><input type="hidden" name="version" value="@row.Version"/>
+            @if(live && write && (Model.Files || Model.Hierarchical) && Model.Can(Model.ObjectType,"delete") &&
+                (Model.Files || Model.Can(Model.ObjectType,"move/action")) && (row.PayloadId == null || Model.Hierarchical)){
+                @if(row.PayloadId == null){<label>Destination path <input name="name"/></label>}
+                <button name="action" value="move">Move or rename</button>
+            }
             @if(live && write && row.PayloadId != null){
                 <label>Metadata (JSON) <textarea name="metadata">@row.Metadata</textarea></label><button name="action" value="metadata">Save metadata</button>
                 <label>Destination path <input name="name"/></label><button name="action" value="@(Model.Files ? "move" : "copy")">@(Model.Files ? "Move file" : "Copy blob")</button>
                 @if(Model.Files){<button name="action" value="copy">Copy file</button>}
                 <label>Replacement file <input type="file" name="upload"/></label>
                 <button name="action" value="replace">Overwrite</button>
-                @if(!Model.Files){<button name="action" value="snapshot">Create snapshot</button>
+                @if(!Model.Files){
+                    @if(!Model.Hierarchical){<button name="action" value="snapshot">Create snapshot</button>}
                     @if(Model.Account.Settings.Performance == "Standard"){
-                    <label>Access tier <select name="option">@foreach(var t in new[]{"Hot","Cool","Cold","Archive"}){<option selected="@(t == row.Tier)">@t</option>}</select></label>
+                    <label>Access tier <select name="option">@foreach(var t in (Model.Account.Settings.Redundancy is "LRS" or "GRS" ? new[]{"Hot","Cool","Cold","Archive"} : new[]{"Hot","Cool","Cold"})){<option selected="@(t == row.Tier)">@t</option>}</select></label>
                     <button name="action" value="tier">@(row.Tier == "Archive" ? "Request rehydration" : "Change tier")</button>
                     @if(row.PendingTier != null){<span>Pending · @row.PendingTier</span><button name="action" value="completeRehydration">Complete rehydration (simulation)</button>}}}
             }
@@ -134,25 +208,37 @@
                 var exists = Model.CurrentVersions.TryGetValue(row.PathKey,out var targetVersion);
                 @if(exists){<input type="hidden" name="destinationVersion" value="@targetVersion"/>}
                 <button name="action" value="restore">@(exists ? "Replace current with this revision" : "Restore")</button>}
-            <label><input type="checkbox" name="confirm" value="true"/> Confirm overwrite, deletion, restoration or rehydration</label>
+            <label><input type="checkbox" name="confirm" value="true"/> Confirm overwrite, deletion, directory move, restoration or rehydration</label>
         </form>
-        @if(Model.Account.Settings.ImmutableVersions && Model.Selected?.Kind == "Version"){
+        @if(!Model.Files && Model.Account.Settings.ImmutableVersions && Model.Selected?.Kind == "Version"){
             var protection = Model.Protections.SingleOrDefault(p => p.EntryId == row.Id);
-            <p>Legal hold · @(protection?.LegalHold == true ? "On" : "Off") · Unlocked retention until @(protection?.RetainUntil?.ToString("u") ?? "None")</p>
+            <p>Legal hold · @(protection?.LegalHold == true ? "On" : "Off") · @(protection?.Locked == true ? "Locked" : "Unlocked") retention until @(protection?.RetainUntil?.ToString("u") ?? "None")</p>
             @if(write){
-                <form method="post" asp-antiforgery="true" action="@Model.Link(c.Id,Model.Selected.Id,Model.Folder)">
+                <form method="post" asp-antiforgery="true" action="@Model.Link(c.Id,Model.Selected?.Id,Model.Folder)">
                 <input type="hidden" name="entry" value="@row.Id"/><input type="hidden" name="version" value="@row.Version"/>
                 <label>Policy change <select name="option"><option value="set">Set</option><option value="clear">Clear</option></select></label>
-                <label>Local retention period (days) <input type="number" min="1" max="365" name="name" value="7"/></label>
-                <label><input required type="checkbox" name="confirm" value="true"/> Confirm policy change</label>
+                <label>Local retention period (days from now) <input type="number" min="1" max="365" name="name" value="7"/></label>
+                <label><input required type="checkbox" name="confirm" value="true"/> Confirm policy change (locking is irreversible)</label>
                 @if(manage){<button name="action" value="hold">Apply legal hold change</button>}
-                @if(Model.Can(Model.ObjectType,"immutableStorage/runAsSuperUser/action")){<button name="action" value="retention">Apply unlocked retention change</button>}
+                @if(Model.Can(Model.ObjectType,"immutableStorage/runAsSuperUser/action")){<button name="action" value="retention">@(protection?.Locked == true ? "Extend retention" : "Apply retention change")</button>
+                    @if(protection is { Locked: false, RetainUntil: {} until } && until > Model.Now){
+                        <button name="action" value="lockRetention">Lock policy permanently</button>
+                    }
+                }
                 </form>}
         }
-        @if(!Model.Files && Model.Can(Model.ObjectType + "/tags","read")){
-            @foreach(var tag in Model.IndexTags.Where(t => t.EntryId == row.Id)){<p>@tag.Key = @tag.Value</p>}
+        @if(!Model.Files && !Model.Hierarchical && Model.Can(Model.ObjectType + "/tags","read")){
+            @foreach(var tag in Model.IndexTags.Where(t => t.EntryId == row.Id)){<p>@tag.Key = @tag.Value</p>
+                @if(live && write && Model.Can(Model.ObjectType + "/tags","write")){
+                    <form method="post" asp-antiforgery="true" action="@Model.Link(c.Id,folder:Model.Folder)">
+                        <input type="hidden" name="entry" value="@row.Id"/><input type="hidden" name="version" value="@row.Version"/>
+                        <input type="hidden" name="name" value="@tag.Key"/>
+                        <label><input type="checkbox" name="confirm" value="true" required/> Confirm removal</label>
+                        <button name="action" value="removeTag">Remove tag</button>
+                    </form>
+                }}
         }
-        @if(!Model.Files && live && write && Model.Can(Model.ObjectType + "/tags","write")){
+        @if(!Model.Files && !Model.Hierarchical && live && write && Model.Can(Model.ObjectType + "/tags","write")){
             <form method="post" asp-antiforgery="true" action="@Model.Link(c.Id,folder:Model.Folder)">
             <input type="hidden" name="entry" value="@row.Id"/><input type="hidden" name="version" value="@row.Version"/>
             <label>Blob index tag key <input name="name" required/></label><label>Value <input name="option"/></label>

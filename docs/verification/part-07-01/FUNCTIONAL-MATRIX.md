@@ -134,3 +134,6 @@ CrossSubscriptionLinkRechecksPersistedTopology exercises the compute service wit
 ## R3.8 — Partial
 
 Creation defaults, capability filtering, independent service editing and protected Save are pending execution. JSON schema unchanged. Browser acceptance outstanding. [Evidence and gaps](DATA-PROTECTION-MATRIX.md)
+
+
+Storage continuation · [Part 7 A+B](../part-07/PACKAGE-AB-COMPLETION.md) adds scoped single-blob replay, journal-backed object replication, directory operations and retention locks. PARTIALLY IMPLEMENTED, owner execution pending. Historical status rows above predate this work.

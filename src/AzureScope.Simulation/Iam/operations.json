@@ -287,6 +287,13 @@
     "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
   },
   {
+    "Id": "Microsoft.Storage/storageAccounts/failover/action",
+    "Target": "Microsoft.Storage/storageAccounts",
+    "Data": false,
+    "Description": "Initiates customer-managed storage account failover.",
+    "Source": "https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/storage"
+  },
+  {
     "Id": "Microsoft.Storage/storageAccounts/write",
     "Target": "Microsoft.Storage/storageAccounts",
     "Data": false,

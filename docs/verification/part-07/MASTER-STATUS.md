@@ -9,3 +9,17 @@ Practice AZ-104 secondary read configuration in a disposable session with accoun
 ## Package A+B source checkpoint
 
 Persistent local Blob and classic File share workflows, inherited child IAM, version/snapshot recovery, manual lifecycle preview and initial replication are present in source. Full operational and visual acceptance is pending. Use PACKAGE-AB-IMPLEMENTATION.md for the workstream ledger and OWNER-VERIFICATION.md for the isolated validation procedure. Package C remains on hold.
+
+## Package A+B history continuation
+
+PARTIALLY IMPLEMENTED. Earlier entries describe earlier source. See [Package A+B completion](PACKAGE-AB-COMPLETION.md) for current boundaries, references and owner evidence. Owner confirmed 365 previous Debug and Release cases. Migration, compilation, browser evaluation and all newer cases await execution.
+
+
+## Closure 1 · replication and regional recovery
+
+R1–R7 are partially implemented. See the scope, owner commands and remaining gaps in [Closure 1](CLOSURE-1-REPLICATION-DR.md). Source only. Owner execution pending.
+
+
+## Closure 1.1 · recovery
+
+**Partially verified** · HF1 baseline 390/390 Debug and Release. Recovery implementation and ten new cases are awaiting owner execution. DR1–DR7 and Part 7 remain open. See [Closure 1.1 recovery](CLOSURE-1-1-RECOVERY.md).

@@ -251,11 +251,10 @@ public sealed class EnforcementTests(PortalHost host) : IClassFixture<PortalHost
         }
         (string Key, object Value)[] request = [("action","copy"),("source",left.Id),("destination",right.Id),
             ("rule",policy.Id),("name",original.Path),("confirm",true)];
-        await Grant(await Iam.Scope(from.Id),user,"Storage Blob Data Reader");
         using var denied = await Post(url,request);
         Assert.Equal(HttpStatusCode.Forbidden,denied.StatusCode);
         Assert.Empty(await store.Entries(right.Id,right.Id).ToListAsync());
-        await Grant(await Iam.Scope(to.Id),user,"Storage Blob Data Contributor");
+        await Grant(await Iam.Scope(from.Id),user,"Storage Blob Data Reader");
         using var copied = await Post(url,request);
         Assert.Equal(HttpStatusCode.Redirect,copied.StatusCode);
         var replica = await store.Entries(right.Id,right.Id).SingleAsync();
@@ -344,6 +343,131 @@ public sealed class EnforcementTests(PortalHost host) : IClassFixture<PortalHost
         }
         else Assert.True(submit.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.OK);
         await CheckAbsent();
+    }
+
+    [Fact]
+    public async Task StorageSecondaryRequiresManagementAndAntiforgeryAtSync()
+    {
+        var (user,group) = await Setup("synchttp104");
+        var account = await Service<ComputeService>().Create("storage-accounts",new()
+        {
+            Name="synchttp104", Group=group.Id, Subscription=group.Subscription.Id,
+            Account=new(){Redundancy="GRS",ReadAccess=true}
+        });
+        await Grant(group,user,"Reader");
+        var url = account.Route + "/policies/secondary";
+        Assert.Contains("Geo-replication",await browser.GetStringAsync(url));
+        using var forged = await browser.PostAsync(url,new FormUrlEncodedContent(new Dictionary<string,string>{{"action","sync"}}));
+        Assert.Equal(HttpStatusCode.BadRequest,forged.StatusCode);
+        using var denied = await Post(url,("action","sync"),("version",account.Version),("confirm",true));
+        Assert.Equal(HttpStatusCode.Forbidden,denied.StatusCode);
+        Assert.False(await Db.Set<StorageReplica>().AnyAsync(r => r.AccountId == account.Id));
+        await Grant(group,user,"Contributor");
+        using var allowed = await Post(url,("action","sync"),("version",account.Version),("confirm",true));
+        Assert.Equal(HttpStatusCode.Redirect,allowed.StatusCode);
+        var saved = await Db.Set<StorageReplica>().AsNoTracking().SingleAsync(x => x.AccountId == account.Id);
+        Assert.True(await Db.Set<StorageImage>().AnyAsync(x => x.AccountId == account.Id && !x.Safeguard));
+        using var stale = await Post(url,("action","planned"),("checkpoint",Guid.NewGuid()),("version",account.Version),("confirm",true));
+        Assert.Equal(HttpStatusCode.BadRequest,stale.StatusCode);
+        Assert.Empty(await Db.Set<StoragePromotion>().Where(x => x.AccountId == account.Id).ToArrayAsync());
+        using var pending = await Post(url,("action","planned"),("checkpoint",saved.Revision),("version",account.Version),("confirm",true));
+        Assert.Equal(HttpStatusCode.Redirect,pending.StatusCode);
+        var operation = await Db.Set<StoragePromotion>().AsNoTracking().SingleAsync(x => x.AccountId == account.Id);
+        Assert.Equal("Pending",operation.State);
+        using var complete = await Post(url,("action","complete"),("checkpoint",saved.Revision),("version",account.Version),
+            ("revision",operation.Revision),("confirm",true),("acknowledgment","yes"));
+        Assert.Equal(HttpStatusCode.Redirect,complete.StatusCode);
+        Assert.Equal("westus",await Db.Set<StorageAccount>().AsNoTracking().Where(a => a.Id == account.Id).Select(a => a.Location).SingleAsync());
+        using var replay = await Post(url,("action","sync"),("version",account.Version),("confirm",true));
+        Assert.Equal(HttpStatusCode.BadRequest,replay.StatusCode);
+    }
+
+    [Fact]
+    public async Task StorageRecoveryHttpRevokesDisplacedScopeAndRejectsForgedCopies()
+    {
+        var (user,group) = await Setup("drscoped104");
+        await Grant(group,user,"Reader");
+        var account = Assert.IsType<StorageAccount>(await Service<ComputeService>().Create("storage-accounts",new()
+        {
+            Name="drscoped104",Group=group.Id,Subscription=group.Subscription.Id,
+            Account=new(){Redundancy="GRS",ReadAccess=true}
+        }));
+        var store = Service<StorageObjects>();
+        var policies = Service<StoragePolicies>();
+        Guid checkpoint;
+        Guid collection;
+        Guid entry;
+        Guid replacement;
+        Guid offlineEntry;
+        await using (var tx = await Db.Database.BeginTransactionAsync())
+        {
+            var original = await store.Create(account,false,"restored","Private",0);
+            collection = original.Id;
+            await Db.SaveChangesAsync();
+            entry = (await store.Put(account,original,"privateblob",[77],"text/plain",null,false)).Id;
+            await policies.Sync(account,null,store);
+            checkpoint = (await Db.Set<StorageReplica>().SingleAsync(r => r.AccountId == account.Id)).Revision;
+            await Db.Set<StorageCollection>().Where(c => c.Id == collection).ExecuteDeleteAsync();
+            Db.ChangeTracker.Clear();
+            account = await Db.Set<StorageAccount>().Include(a => a.Group).SingleAsync(a => a.Id == account.Id);
+            var later = await store.Create(account,false,"restored","Private",0);
+            replacement = later.Id;
+            await Db.SaveChangesAsync();
+            offlineEntry = (await store.Put(account,later,"offlinecontent",[55],"",null,false)).Id;
+            await tx.CommitAsync();
+        }
+        var regional = account.Route + "/data/blobs?secondary=" + checkpoint;
+        using var management = await browser.GetAsync(regional + "&download=" + entry);
+        Assert.Equal(HttpStatusCode.Forbidden,management.StatusCode);
+        await Grant(await Iam.Scope(replacement),user,"Storage Blob Data Contributor");
+        using var sibling = await browser.GetAsync(regional);
+        Assert.Equal(HttpStatusCode.Forbidden,sibling.StatusCode);
+        Assert.DoesNotContain("privateblob",await sibling.Content.ReadAsStringAsync());
+        Assert.Contains("offlinecontent",await browser.GetStringAsync(account.Route + "/data/blobs?collection=" + replacement));
+        var previousGrants = (await Iam.Direct(group)).Select(a => a.Id).ToHashSet();
+        await Grant(group,user,"Storage Blob Data Reader");
+        var index = await browser.GetStringAsync(regional);
+        Assert.Contains("privateblob",index);
+        Assert.DoesNotContain("offlinecontent",index);
+        Assert.Equal(new byte[]{77},await browser.GetByteArrayAsync(regional + "&download=" + entry));
+        var inherited = Assert.Single(await Iam.Direct(group),r => !previousGrants.Contains(r.Id));
+        await Iam.Remove(group.Id,group.ArmId,new Dictionary<Guid,Guid> { [inherited.Id] = inherited.Version });
+        using var withdrawn = await browser.GetAsync(regional + "&download=" + entry);
+        Assert.Equal(HttpStatusCode.Forbidden,withdrawn.StatusCode);
+        await using (var tx = await Db.Database.BeginTransactionAsync())
+        {
+            account = await Db.Set<StorageAccount>().AsTracking().Include(a => a.Group)
+                .SingleAsync(a => a.Id == account.Id);
+            await policies.Failover(account,checkpoint,null,"unplanned",store);
+            await Db.SaveChangesAsync();
+            var op = await Db.Set<StoragePromotion>().SingleAsync(x => x.AccountId == account.Id);
+            await policies.Failover(account,checkpoint,op.Revision,"complete",store);
+            await tx.CommitAsync();
+        }
+        Assert.False(await Db.Set<RoleAssignment>().AsNoTracking().AnyAsync(x => x.CollectionId == replacement || x.CollectionId == collection));
+        var online = account.Route + "/data/blobs?collection=" + collection + "&download=" + entry;
+        using var denied = await browser.GetAsync(online);
+        Assert.Equal(HttpStatusCode.Forbidden,denied.StatusCode);
+        Assert.DoesNotContain("privateblob",await denied.Content.ReadAsStringAsync());
+        await Grant(group,user,"Contributor");
+        var url = account.Route + "/policies/secondary";
+        using var review = await browser.GetAsync(url + "?safeguards=true");
+        Assert.Equal(HttpStatusCode.Forbidden,review.StatusCode);
+        Assert.DoesNotContain("offlinecontent",await review.Content.ReadAsStringAsync());
+        var image = await Db.Set<StorageImage>().AsNoTracking().SingleAsync(x => x.AccountId == account.Id && x.Safeguard);
+        // Use a valid retained entry so only the operator gate prevents this forged copy.
+        Assert.Single(await policies.Safeguards(account.Id),e => e.Image == image.Id && e.Entry == offlineEntry);
+        using var fake = await Post(url,("action","copyProtected"),("checkpoint",image.Id),("entry",offlineEntry),
+            ("version",account.Version),("name","unsafe"),("confirm",true),("acknowledgment","copy"));
+        Assert.Equal(HttpStatusCode.Forbidden,fake.StatusCode);
+        Assert.False(await Db.Set<StorageCollection>().AnyAsync(c => c.Name == "unsafe"));
+        var scope = await Iam.Scope(collection);
+        await Grant(scope,user,"Storage Blob Data Reader");
+        Assert.Equal(new byte[]{77},await browser.GetByteArrayAsync(online));
+        var row = Assert.Single(await Iam.Direct(scope));
+        await Iam.Remove(scope.Id,scope.ArmId,new Dictionary<Guid,Guid> { [row.Id] = row.Version });
+        using var revoked = await browser.GetAsync(online);
+        Assert.Equal(HttpStatusCode.Forbidden,revoked.StatusCode);
     }
 
     [Fact]

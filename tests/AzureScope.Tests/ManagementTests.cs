@@ -87,11 +87,14 @@ public sealed class ManagementTests : IDisposable
         Assert.All(subscriptions, item => Assert.Equal(tenant.Id, item.TenantId));
         Assert.Equal("preserve", await reopened.Database.SqlQueryRaw<string>("SELECT Value FROM LearnerMarker").SingleAsync());
         var migrations=(await reopened.Database.GetAppliedMigrationsAsync()).ToArray();
-        Assert.Equal(11, migrations.Length);
-        Assert.Equal("20261223000200_CustomRoles", migrations[^4]);
-        Assert.Equal("20261225000100_StorageAccounts",migrations[^3]);
-        Assert.Equal("20261226000100_StorageNetworks", migrations[^2]);
-        Assert.Equal("20261227000100_StorageData", migrations.Last());
+        Assert.Equal(14, migrations.Length);
+        Assert.Equal("20261223000200_CustomRoles", migrations[^7]);
+        Assert.Equal("20261225000100_StorageAccounts",migrations[^6]);
+        Assert.Equal("20261226000100_StorageNetworks", migrations[^5]);
+        Assert.Equal("20261227000100_StorageData", migrations[^4]);
+        Assert.Equal("20261228000100_StorageHistory", migrations[^3]);
+        Assert.Equal("20261229000100_StorageContinuity", migrations[^2]);
+        Assert.Equal("20261230000100_StorageRecovery", migrations.Last());
     }
 
     [Fact]

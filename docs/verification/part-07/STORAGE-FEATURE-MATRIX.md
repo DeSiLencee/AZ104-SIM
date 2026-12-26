@@ -18,3 +18,17 @@ See ../part-07-01 for existing functional, networking, authorization and protect
 Redundancy navigation and workflow are **Partially verified** against [Microsoft Learn](https://learn.microsoft.com/en-us/azure/storage/common/redundancy-migration). Azure uses Data management → Redundancy. Local account navigation now groups Redundancy under Data management. Layout, hierarchy, spacing, typography, density, labels, icons and interactions are **Unverified**. No screenshot comparison available.
 
 See PACKAGE-AB-IMPLEMENTATION.md for implementation evidence, uncovered cases and visual status. Existing Networking and Data Protection ledgers remain authoritative for their earlier objectives.
+
+## Package A+B history continuation
+
+PARTIALLY IMPLEMENTED. Earlier entries describe earlier source. See [Package A+B completion](PACKAGE-AB-COMPLETION.md) for current boundaries, references and owner evidence. Owner confirmed 365 previous Debug and Release cases. Migration, compilation, browser evaluation and all newer cases await execution.
+
+
+## Closure 1 · replication and regional recovery
+
+R1–R7 are partially implemented. See the scope, owner commands and remaining gaps in [Closure 1](CLOSURE-1-REPLICATION-DR.md). Source only. Owner execution pending.
+
+
+## Closure 1.1 · recovery
+
+Partial · regional images now restore deleted and displace later generations. Operator-only simulator copy, history, incremental metadata refresh and inherited Blob secondary browsing have source coverage. Remaining R1–R7 gaps and evidence are tracked in the recovery handoff. See [Closure 1.1 recovery](CLOSURE-1-1-RECOVERY.md).

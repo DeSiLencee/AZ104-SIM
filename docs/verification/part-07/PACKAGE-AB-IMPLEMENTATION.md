@@ -50,3 +50,7 @@ The policy and role implementation uses the official operation planes and eligib
 - **Web** — Program.cs, Identity/StorageAccess.cs, Identity/IdentitySession.cs, Identity/ResourceCommands.cs, Portal/PortalInventory.cs, Portal/StorageNavigation.cs, Pages/Compute.cshtml.cs, both StorageBrowser and StoragePolicies Razor pages and page models, and Shared/_Storage, _Protection, _StorageBrowser and _StoragePolicies partials.
 
 Static comparison found a migration column for each mapped scalar on all nine storage entities. The operation catalog contains 119 distinct identifiers, including 14 data actions. The test fixture count is a source count. Migration execution, Razor compilation and rendering still require owner evidence. Version protection models prior-version holds and an unlocked local retention period. [Version-level immutability](https://learn.microsoft.com/en-us/azure/storage/blobs/immutable-version-level-worm-policies)
+
+## Package A+B history continuation
+
+PARTIALLY IMPLEMENTED. Earlier entries describe earlier source. See [Package A+B completion](PACKAGE-AB-COMPLETION.md) for current boundaries, references and owner evidence. Owner confirmed 365 previous Debug and Release cases. Migration, compilation, browser evaluation and all newer cases await execution.

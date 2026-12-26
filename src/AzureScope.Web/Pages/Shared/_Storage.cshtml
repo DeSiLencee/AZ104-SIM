@@ -15,7 +15,9 @@
         <button class="primary" name="action" value="GeoReplication" disabled="@(!await Inventory.Can(r.Id,r.Provider+"/write"))">Save</button>
         <a href="@Model.Tab(tab)">Discard</a>
     }
-    <p>Offline configuration only. Replica synchronization, conversion and failover are unavailable.</p>
+    @if(a is { Hns: false, Performance: "Standard", Kind: "StorageV2", Redundancy: "LRS" or "GRS" or "ZRS" or "GZRS" }){
+        <a href="@(r.Route + "/policies/secondary")">Geo-replication and conversion</a>
+    }
 }
 else if(tab=="Configuration"){
     <input type="hidden" asp-for="Input.Account.Kind"/>
@@ -94,7 +96,7 @@ else{
     <h2>Essentials</h2>
     <dl class="essentials compute-summary">
     <dt>Resource group</dt><dd>@if(await Inventory.Read(r.GroupId)){<a href="/resource-groups/@r.GroupId">@r.Group.Name</a>}else{@r.Group.Name}</dd>
-    <dt>Location</dt><dd>@RegionCatalog.Display(r.Location)</dd>
+    <dt>Location</dt><dd>@(r.Location switch { "westus" => "West US", "northeurope" => "North Europe", _ => RegionCatalog.Display(r.Location) })</dd>
     <dt>Subscription</dt><dd>@Model.Subscription</dd>
     <dt>Subscription ID</dt><dd>@r.Group.SubscriptionId</dd>
     <dt>Status</dt><dd>Available (simulated)</dd>

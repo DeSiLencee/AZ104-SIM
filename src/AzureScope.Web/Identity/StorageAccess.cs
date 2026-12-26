@@ -11,6 +11,7 @@ public sealed class StorageAccess(ICurrentIdentityContext identity, IamService i
     public const string Shares = StorageAccount.ResourceType + "/fileServices/shares";
     public const string Blobs = Containers + "/blobs";
     public const string Files = StorageAccount.ResourceType + "/fileServices/fileshares/files";
+    public bool Operator => identity.Current.Mode == IdentityMode.TrainingOperator;
     public string Caller => identity.Current.User is {} u ? $"{identity.Current.Name} ({u.Id})" : "Training Operator";
 
     public void RequireSession()

@@ -11,7 +11,7 @@ public static class StorageNavigation
         BladeLink Page(string label, string path) => new(label, account.Route + path, label == active);
         List<BladeGroup> groups = [new("General", [Tab("Overview"), Tab("Activity log"), Tab("Access control (IAM)"), Tab("Tags")])];
         List<BladeLink> data = [];
-        if (StoragePolicy.Capabilities(account.Settings).Blobs && !account.Settings.Hns)
+        if (StoragePolicy.Capabilities(account.Settings).Blobs)
             data.Add(Page("Containers","/data/blobs"));
         if (account.Settings is { Performance: "Standard", Kind: "StorageV2" } or { Performance: "Premium", Kind: "FileStorage" })
             data.Add(Page("Classic file shares","/data/files"));

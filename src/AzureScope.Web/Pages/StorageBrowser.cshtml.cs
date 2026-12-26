@@ -23,9 +23,19 @@ public sealed class StorageBrowserModel(AppDbContext db, StorageObjects objects,
     public Dictionary<string,Guid> CurrentVersions { get; private set; } = [];
     public List<StorageVersionProtection> Protections { get; private set; } = [];
     public List<StorageIndexTag> IndexTags { get; private set; } = [];
+    public const string RestoreOperation = "restoreBlobRanges/action";
+    public List<StorageRestore> Restores { get; private set; } = [];
     public bool Files { get; private set; }
     public string Folder { get; private set; } = "";
     public string ParentType => Files ? StorageAccess.Shares : StorageAccess.Containers;
+    public Dictionary<Guid,string> DeliveryStatus { get; } = [];
+    public List<StorageEntry> SecondaryRows { get; private set; } = [];
+    public bool SecondaryIndex { get; private set; }
+    public List<StorageCollection> RegionalCollections { get; private set; } = [];
+    public bool RegionalEndpoint => !Files && !Hierarchical && Account.Settings.ReadAccess &&
+        Account.Settings.Redundancy is ("GRS" or "GZRS");
+    public Guid? SecondaryRevision { get; private set; }
+    public bool Hierarchical => !Files && Account.Settings.Hns;
     public string ObjectType => Files ? StorageAccess.Files : StorageAccess.Blobs;
     public bool Can(string target, string verb) => access.Can(target, verb);
     public int Offset { get; private set; }
@@ -50,7 +60,7 @@ public sealed class StorageBrowserModel(AppDbContext db, StorageObjects objects,
         ServiceId = await db.Set<StorageServiceScope>().Where(s => s.AccountId == id && s.Files == Files).Select(s => (Guid?)s.Id).SingleOrDefaultAsync();
         await access.Load(id, ServiceId);
         if (Files ? Account.Settings is not ({ Performance: "Standard", Kind: "StorageV2" } or { Performance: "Premium", Kind: "FileStorage" }) :
-            Account.Settings.Hns || Account.Settings.Kind != "BlockBlobStorage" && Account.Settings.Performance != "Standard")
+            Account.Settings.Kind != "BlockBlobStorage" && Account.Settings.Performance != "Standard")
             throw Unavailable();
         if (collection.HasValue)
         {
@@ -70,12 +80,58 @@ public sealed class StorageBrowserModel(AppDbContext db, StorageObjects objects,
     private static ResourceAccessError Unavailable() => new("Unavailable", "The selected storage resource is unavailable.", 404);
 
     public async Task<IActionResult> OnGetAsync([FromRoute] Guid id, [FromRoute] string service, Guid? collection, Guid? view,
-        string? folder, Guid? download, string? search, int offset, bool desc, int historyOffset)
+        string? folder, Guid? download, string? search, int offset, bool desc, int historyOffset, Guid? secondary)
     {
         try
         {
             await using var tx = db.Database.CurrentTransaction == null ? await db.Database.BeginTransactionAsync() : null;
             await Load(id, service, collection);
+            if (Request.Query.ContainsKey("secondary") && (!secondary.HasValue || Request.Query["secondary"].Count != 1))
+                throw Unavailable();
+            if (secondary.HasValue && (!ModelState.IsValid ||
+                !await db.Subscriptions.AnyAsync(s => s.Id == Account.Group.SubscriptionId && s.State == SubscriptionState.Enabled)))
+                throw Unavailable();
+            if (collection == null && secondary.HasValue)
+            {
+                if (!RegionalEndpoint || view.HasValue || ServiceId == null) throw Unavailable();
+                RequireDataEndpoint();
+                access.Require(ParentType,"read");
+                access.Require(ObjectType,"read");
+                Response.Headers.CacheControl = "private, no-store";
+                var image = await db.Set<StorageImage>().AsNoTracking().SingleOrDefaultAsync(x =>
+                    x.AccountId == id && !x.Safeguard && x.Digest != null) ?? throw Unavailable();
+                if (!Infrastructure.StoragePolicies.ValidImage(image)) throw Unavailable();
+                if (!await db.Set<StorageReplica>().AnyAsync(x => x.AccountId == id && x.Revision == secondary))
+                    throw Unavailable();
+                var data = System.Text.Json.JsonSerializer.Deserialize<Infrastructure.StoragePolicies.ImageData>(image.Manifest)
+                    ?? throw Unavailable();
+                RegionalCollections = data.Collections.Where(c => !c.Files && c.AccountId == id &&
+                    c.ServiceId == ServiceId && c.Expires == null).OrderBy(c => c.Name).ToList();
+                SecondaryIndex = true;
+                SecondaryRevision = secondary;
+                var ids = RegionalCollections.Select(c => c.Id).ToHashSet();
+                var online = data.Views.Where(v => ids.Contains(v.CollectionId) &&
+                    v.Kind is ("Live" or "Version" or "Blob snapshot")).Select(v => (v.CollectionId,v.Id)).ToHashSet();
+                SecondaryRows = data.Entries.Where(e => online.Contains((e.CollectionId,e.ViewId)) &&
+                    e.PayloadId.HasValue && e.Expires == null && e.Tier != "Archive" && e.PendingTier == null)
+                    .OrderBy(e => e.Path).ToList();
+                if (!download.HasValue) return Page();
+                var item = SecondaryRows.SingleOrDefault(e => e.Id == download) ?? throw Unavailable();
+                var bytes = await db.Set<StoragePayload>().Where(p => p.CollectionId == item.CollectionId && p.Id == item.PayloadId &&
+                    db.Set<StoragePin>().Any(pin => pin.ImageId == image.Id && pin.CollectionId == p.CollectionId && pin.PayloadId == p.Id))
+                    .Select(p => p.Bytes).SingleOrDefaultAsync();
+                bytes ??= await db.Database.SqlQuery<byte[]>($"""
+                    SELECT b.Bytes AS Value FROM StorageVault b JOIN StorageVaultPins p
+                    ON b.CollectionId=p.CollectionId AND b.PayloadId=p.PayloadId
+                    WHERE p.ImageId={image.Id} AND p.CollectionId={item.CollectionId} AND p.PayloadId={item.PayloadId}
+                    """).SingleOrDefaultAsync();
+                if (bytes == null || bytes.LongLength != item.Length || data.Checksums == null ||
+                    !data.Checksums.TryGetValue(item.PayloadId!.Value,out var expected) ||
+                    Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)) != expected) throw Unavailable();
+                access.RequireSession();
+                Response.Headers["X-Content-Type-Options"] = "nosniff";
+                return File(bytes,"application/octet-stream",item.Path.Split('/')[^1]);
+            }
             Search = search ?? "";
             Offset = Math.Clamp(offset, 0, 1000000);
             Desc = desc;
@@ -91,6 +147,10 @@ public sealed class StorageBrowserModel(AppDbContext db, StorageObjects objects,
                 if (view.HasValue || download.HasValue) throw Unavailable();
                 var visibleIds = new List<Guid>();
                 var inherited = access.Can(ParentType, "read");
+                if (RegionalEndpoint && inherited && access.Can(ObjectType,"read") && Account.Settings.PublicAccess == "Enabled" &&
+                    Account.Settings.Firewall.DefaultAction == "Allow")
+                    SecondaryRevision = await db.Set<StorageReplica>().Where(r => r.AccountId == id)
+                        .Select(r => (Guid?)r.Revision).SingleOrDefaultAsync();
                 if (!inherited)
                     foreach (var child in await db.Set<StorageCollection>().Where(c => c.AccountId == id && c.Files == Files && c.Expires == null).Select(c => c.Id).ToListAsync())
                         if (await inventory.Read(child)) visibleIds.Add(child);
@@ -114,6 +174,40 @@ public sealed class StorageBrowserModel(AppDbContext db, StorageObjects objects,
                 var views = db.Set<StorageView>().Where(v => v.CollectionId == Collection.Id);
                 Selected = await views.SingleOrDefaultAsync(v => v.Id == (view ?? Collection.Id)) ?? throw Unavailable();
                 var entries = objects.Entries(Collection.Id, Selected.Id);
+                Infrastructure.StoragePolicies.ImageData? proof = null;
+                if (!Files && !Hierarchical && Account.Settings.ReadAccess && Account.Settings.Redundancy is ("GRS" or "GZRS"))
+                {
+                    var regional = await db.Set<StorageImage>().AsNoTracking()
+                        .SingleOrDefaultAsync(x => x.AccountId == id && !x.Safeguard);
+                    var manifest = regional != null && Infrastructure.StoragePolicies.ValidImage(regional) ? regional.Manifest : null;
+                    if (manifest != null)
+                    {
+                        SecondaryRevision = await db.Set<StorageReplica>().Where(r => r.AccountId == id)
+                            .Select(r => (Guid?)r.Revision).SingleOrDefaultAsync();
+                        var data = System.Text.Json.JsonSerializer.Deserialize<Infrastructure.StoragePolicies.ImageData>(manifest) ?? throw Unavailable();
+                        proof = data;
+                        if (data.Collections.Any(c => c.Id == Collection.Id && c.Expires == null))
+                            SecondaryRows = data.Entries.Where(e => e.CollectionId == Collection.Id && e.PayloadId.HasValue &&
+                                e.Expires == null && e.Tier != "Archive" && data.Views.Any(v => v.Id == e.ViewId &&
+                                    v.CollectionId == e.CollectionId &&
+                                    v.Kind is ("Live" or "Version" or "Blob snapshot"))).ToList();
+                    }
+                }
+                if (secondary.HasValue)
+                {
+                    Response.Headers.CacheControl = "private, no-store";
+                    if (!download.HasValue || secondary != SecondaryRevision || Selected.Id != Collection.Id)
+                        throw Unavailable();
+                    var item = SecondaryRows.SingleOrDefault(e => e.Id == download) ?? throw Unavailable();
+                    var content = await db.Set<StoragePayload>().Where(p => p.CollectionId == item.CollectionId && p.Id == item.PayloadId)
+                        .Select(p => p.Bytes).SingleOrDefaultAsync(HttpContext.RequestAborted) ?? throw Unavailable();
+                    if (content.LongLength != item.Length) throw Unavailable();
+                    if (proof?.Checksums == null || !proof.Checksums.TryGetValue(item.PayloadId!.Value,out var expectedHash) ||
+                        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(content)) != expectedHash) throw Unavailable();
+                    access.RequireSession();
+                    Response.Headers["X-Content-Type-Options"] = "nosniff";
+                    return File(content,"application/octet-stream",item.Path.Split('/')[^1]);
+                }
                 if (download.HasValue)
                 {
                     var entry = await entries.SingleOrDefaultAsync(e => e.Id == download) ?? throw Unavailable();
@@ -125,11 +219,11 @@ public sealed class StorageBrowserModel(AppDbContext db, StorageObjects objects,
                 Folder = folder ?? "";
                 if (Folder.Length != 0) StorageNames.Key(Folder, Files);
                 var prefix = Folder.Length == 0 ? "" : StorageNames.Key(Folder, Files) + "/";
-                if (Files && prefix.Length != 0 && !await entries.AnyAsync(e => e.PathKey == prefix.Substring(0,prefix.Length-1) && e.PayloadId == null))
+                if ((Files || Hierarchical) && prefix.Length != 0 && !await entries.AnyAsync(e => e.PathKey == prefix.Substring(0,prefix.Length-1) && e.PayloadId == null))
                     throw Unavailable();
                 var filtered = entries.Where(e => e.PathKey.Substring(0, prefix.Length) == prefix && e.Path.Contains(Search));
                 int objectOffset = Offset;
-                if (!Files)
+                if (!Files && !Hierarchical)
                 {
                     var suffixes = filtered.Select(e => e.Path.Substring(prefix.Length)).Where(path => path.Contains("/"));
                     var folders = suffixes.Select(path => path.Substring(0,path.IndexOf("/"))).Distinct();
@@ -151,10 +245,26 @@ public sealed class StorageBrowserModel(AppDbContext db, StorageObjects objects,
                 More = Rows.Count + Folders.Count == 26;
                 if (More && Rows.Count > 0) Rows.RemoveAt(Rows.Count-1);
                 else if (More) Folders.RemoveAt(25);
-                if (!Files && access.Can(StorageAccess.Blobs + "/tags","read"))
+                if (!Files && !Hierarchical && access.Can(StorageAccess.Blobs + "/tags","read"))
                 {
                     var ids = Rows.Select(e => e.Id).ToArray();
                     IndexTags = await db.Set<StorageIndexTag>().Where(t => ids.Contains(t.EntryId)).OrderBy(t => t.Key).ToListAsync();
+                }
+                if (!Files && Selected.Id == Collection.Id && Rows.Count > 0 &&
+                    Can(StorageAccount.ResourceType + "/objectReplicationPolicies","read"))
+                {
+                    var link = await db.Set<StorageReplicationRule>().SingleOrDefaultAsync(r => r.SourceId == Collection.Id);
+                    if (link != null)
+                    {
+                        var keys = Rows.Select(e => e.Path).ToArray();
+                        var latest = await db.Set<StorageChange>().Where(change => change.CollectionId == link.SourceId &&
+                            change.ViewId == link.SourceId && keys.Contains(change.Path) && change.Operation != "Properties")
+                            .GroupBy(change => change.Path).Select(g => new { Path = g.Key, Position = g.Max(x => x.Sequence) })
+                            .ToDictionaryAsync(x => x.Path,x => x.Position);
+                        foreach (var blob in Rows.Where(b => b.Path.StartsWith(link.Prefix,StringComparison.Ordinal)))
+                            DeliveryStatus[blob.Id] = !latest.TryGetValue(blob.Path,out var sequence) || sequence <= link.Cursor && blob.Created < link.Created
+                                ? "Outside recorded delivery scope" : sequence > link.Cursor ? "Pending" : "Processed locally";
+                    }
                 }
                 if (Account.Settings.ImmutableVersions && Selected.Kind == "Version")
                 {
@@ -167,6 +277,12 @@ public sealed class StorageBrowserModel(AppDbContext db, StorageObjects objects,
                 MoreHistory = History.Count == 26;
                 if (MoreHistory) History.RemoveAt(25);
             }
+            if (!Files && Collection is { Expires: null, RestoreStart: not null, HoldTag: null } liveContainer &&
+                Can(ObjectType,"write") && Can(ObjectType,"delete") && Can(StorageAccess.Blobs + "/tags","read") &&
+                Can(ObjectType,"read") && Can(StorageAccount.ResourceType, RestoreOperation) &&
+                Account.Settings.RestoreDays.HasValue)
+                Restores = await db.Set<StorageRestore>().Where(r => r.CollectionId == liveContainer.Id && r.Caller == access.Caller)
+                    .OrderByDescending(r => r.Boundary).Take(10).ToListAsync();
             ViewData["Title"] = Section;
             return Page();
         }
@@ -176,7 +292,7 @@ public sealed class StorageBrowserModel(AppDbContext db, StorageObjects objects,
 
     public async Task<IActionResult> OnPostAsync([FromRoute] Guid id, [FromRoute] string service, Guid? collection, Guid? view,
         Guid? entry, Guid? version, string action, string? name, string? option, long quota, string? folder,
-        IFormFile? upload, bool confirm, string? metadata, Guid? destinationVersion, string? protocol)
+        IFormFile? upload, bool confirm, string? metadata, Guid? destinationVersion, string? protocol, string? squash)
     {
         try
         {
@@ -198,10 +314,42 @@ public sealed class StorageBrowserModel(AppDbContext db, StorageObjects objects,
             await Load(id, service, collection);
             if (!await db.Subscriptions.AnyAsync(s => s.Id == Account.Group.SubscriptionId && s.State == SubscriptionState.Enabled))
                 throw new InvalidDataException("An enabled subscription is required.");
-            if (action == "create" && Collection == null)
+            if ((action is "previewRestore" or "applyRestore") && !Files && Collection is { Expires: null } container)
+            {
+                RequireDataEndpoint();
+                await access.Load(id);
+                access.Require(StorageAccount.ResourceType, RestoreOperation);
+                await access.Load(id,container.Id);
+                access.Require(ParentType,"read");
+                access.Require(ObjectType,"read");
+                access.Require(ObjectType,"write");
+                access.Require(ObjectType,"delete");
+                access.Require(StorageAccess.Blobs + "/tags","read");
+                if (!DateTime.TryParseExact(option, new[] { "yyyy-MM-ddTHH:mm:ss", "yyyy-MM-ddTHH:mm" }, System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var utc) ||
+                    action == "applyRestore" && (!confirm || entry == null)) return BadRequest("Enter UTC time and confirm the selected restore.");
+                await objects.RecoverAt(Account,container,name ?? "",utc,access.Caller,action == "applyRestore" ? entry : null);
+                if (action == "applyRestore")
+                    db.ManagementEvents.Add(new ManagementEvent
+                    {
+                        SubscriptionId = Account.Group.SubscriptionId, GroupName = Account.Group.Name, Caller = access.Caller,
+                        ResourceId = Account.ArmId, Operation = StorageAccount.ResourceType + "/" + RestoreOperation,
+                        Status = "Succeeded", Detail = "Local block blob range restore."
+                    });
+            }
+            else if (!Files && Collection is { Expires: null } protectedContainer && action is "setLegalHold" or "clearLegalHold")
+            {
+                var operation = action + "/action";
+                access.Require(ParentType,operation);
+                if (!confirm || version == null) return BadRequest("Refresh and confirm the legal hold change.");
+                await objects.ChangeContainerHold(Account,protectedContainer,version.Value,action == "setLegalHold" ? name ?? "" : null);
+                Audit(operation);
+            }
+            else if (action == "create" && Collection == null)
             {
                 access.Require(ParentType, "write");
                 Collection = await objects.Create(Account, Files, name ?? "", option ?? "", quota, protocol ?? "SMB");
+                Collection.RootSquash = StorageObjects.SquashMode(Collection,squash);
                 Collection.Metadata = StorageNames.ParseMetadata(metadata);
                 Audit("write");
             }
@@ -214,7 +362,8 @@ public sealed class StorageBrowserModel(AppDbContext db, StorageObjects objects,
                 {
                     if (!confirm || Collection.Expires == null || Collection.Expires > clock.GetUtcNow().UtcDateTime ||
                         !Files && Account.Settings.ImmutableVersions) throw new InvalidDataException("Only expired collections can be purged.");
-                    db.Remove(Collection);
+                    if (await db.Set<StorageCollection>().Where(c => c.Id == Collection.Id && c.Version == version).ExecuteDeleteAsync() != 1)
+                        throw Unavailable();
                 }
                 else if (action == "recover")
                 {
@@ -226,13 +375,15 @@ public sealed class StorageBrowserModel(AppDbContext db, StorageObjects objects,
                 else if (Collection.Expires != null) throw Unavailable();
                 else if (action == "deleteCollection")
                 {
+                    if (Collection.HoldTag != null) throw new InvalidDataException("Clear the legal hold before deletion.");
                     if (await db.Set<StorageReplicationRule>().AnyAsync(r => r.SourceId == Collection.Id || r.DestinationId == Collection.Id))
                         throw new InvalidDataException("Remove the replication policy before deleting this container.");
                     if (!confirm || !Files && Account.Settings.ImmutableVersions) throw new InvalidDataException("Deletion requires confirmation and eligible content.");
                     await db.Set<RoleAssignment>().Where(a => a.CollectionId == Collection.Id).ExecuteDeleteAsync();
                     if ((Files ? Account.Settings.ShareDays : Account.Settings.ContainerDays) is int days)
                         Collection.Expires = clock.GetUtcNow().UtcDateTime.AddDays(days);
-                    else db.Remove(Collection);
+                    else if (await db.Set<StorageCollection>().Where(c => c.Id == Collection.Id && c.Version == version).ExecuteDeleteAsync() != 1)
+                        throw Unavailable();
                 }
                 else
                 {
@@ -241,6 +392,7 @@ public sealed class StorageBrowserModel(AppDbContext db, StorageObjects objects,
                         throw new InvalidDataException("Reducing provisioned capacity is outside the local premium profile.");
                     if (Files && (quota << 30) < await objects.Entries(Collection.Id, Collection.Id).SumAsync(e => e.Length))
                         throw new InvalidDataException("Quota is below current usage.");
+                    Collection.RootSquash = StorageObjects.SquashMode(Collection,squash);
                     if (metadata != null) Collection.Metadata = StorageNames.ParseMetadata(metadata);
                     Collection.Access = option!;
                     Collection.QuotaBytes = Files ? quota << 30 : 0;
@@ -254,7 +406,7 @@ public sealed class StorageBrowserModel(AppDbContext db, StorageObjects objects,
             await db.SaveChangesAsync(HttpContext.RequestAborted);
             access.RequireSession();
             await tx.CommitAsync(HttpContext.RequestAborted);
-            return LocalRedirect(Link(action is "recover" or "purge" or "deleteCollection" or "create" or "settings" ? null : collection,
+            return LocalRedirect(Link(action is "recover" or "purge" or "deleteCollection" or "create" or "settings" or "setLegalHold" or "clearLegalHold" ? null : collection,
                 folder: action is "deleteView" or "restore" ? null : folder));
         }
         catch (ResourceAccessError e) { return StatusCode(e.Status, e.Message); }
@@ -267,35 +419,46 @@ public sealed class StorageBrowserModel(AppDbContext db, StorageObjects objects,
     {
         RequireDataEndpoint();
         var verb = action is "delete" or "deleteView" ? "delete" : "write";
-        if (Files && action is "snapshot" or "deleteView")
+        if (Files && action is ("snapshot" or "deleteView"))
             access.Require(ParentType, action == "deleteView" ? "delete" : "write");
         else access.Require(ObjectType, verb);
         access.Require(ObjectType, "read");
-        if (c.Id != view && action is not ("restore" or "deleteView" or "hold" or "retention")) throw Unavailable();
-        if (!Files && Account.Settings.ImmutableVersions && action is not ("upload" or "replace" or "hold" or "retention" or "deleteView"))
+        if (c.Id != view && action is not ("restore" or "deleteView" or "hold" or "retention" or "lockRetention")) throw Unavailable();
+        if (!Files && Account.Settings.ImmutableVersions && action is not ("upload" or "replace" or "hold" or "retention" or "lockRetention" or "deleteView"))
             throw new InvalidDataException("This immutable-enabled account supports versioned uploads and previous-version protection.");
-        if (action is not ("delete" or "tier" or "completeRehydration" or "deleteView") &&
+        if (action is not ("tier" or "completeRehydration") &&
             await db.Set<StorageReplicationRule>().AnyAsync(r => r.DestinationId == c.Id))
             throw new InvalidDataException("Writes to the replication destination are unavailable.");
         var selected = await db.Set<StorageView>().SingleOrDefaultAsync(v => v.CollectionId == c.Id && v.Id == view) ?? throw Unavailable();
         var row = entry.HasValue ? await objects.Entries(c.Id, view).SingleOrDefaultAsync(e => e.Id == entry) ?? throw Unavailable() : null;
+        if (row != null && !version.HasValue) throw Unavailable();
         if (row != null && row.Version != version) throw new InvalidDataException("The object changed. Refresh and retry.");
+        if (!Files && row is { PayloadId: null } && action is not ("move" or "delete" or "metadata"))
+            throw Unavailable();
         var path = string.IsNullOrEmpty(folder) ? "" : folder + "/";
         switch (action)
         {
             case "upload" when row == null:
-            case "mkdir" when row == null && Files:
+            case "mkdir" when row == null && (Files || Hierarchical):
                 var leaf = name ?? upload?.FileName ?? "";
-                if (Files && leaf.Contains('/')) throw new InvalidDataException("Enter a single file or directory name.");
+                if ((Files || Hierarchical) && leaf.Contains('/')) throw new InvalidDataException("Enter a single file or directory name.");
                 await objects.Put(Account, c, path + leaf, bytes, upload?.ContentType ?? "", null, false);
                 break;
-            case "hold" or "retention" when row != null && confirm && option is "set" or "clear":
+            case "hold" or "retention" or "lockRetention" when !Files && row != null && confirm && option is "set" or "clear":
                 if (action == "hold") access.Require(ParentType,"write");
                 else access.Require(StorageAccess.Blobs,"immutableStorage/runAsSuperUser/action");
                 int.TryParse(name,out var days);
-                await objects.ProtectVersion(Account,c,row,action == "hold",option == "set",days);
+                await objects.ProtectVersion(Account,c,row,action == "hold",option == "set",days,action == "lockRetention");
                 break;
-            case "tag" when !Files && row != null:
+            case "removeTag" when !Files && !Hierarchical && row != null && confirm:
+                access.Require(StorageAccess.Blobs + "/tags","write");
+                access.Require(StorageAccess.Blobs + "/tags","read");
+                var existingTag = await db.Set<StorageIndexTag>().SingleOrDefaultAsync(t => t.EntryId == row.Id && t.Key == name)
+                    ?? throw Unavailable();
+                db.Remove(existingTag);
+                row.Version = Guid.NewGuid();
+                break;
+            case "tag" when !Files && !Hierarchical && row != null:
                 access.Require(StorageAccess.Blobs + "/tags","write");
                 StorageIndexTag.Validate(name ?? "",option ?? "");
                 var tags = db.Set<StorageIndexTag>().Where(t => t.EntryId == row.Id);
@@ -314,8 +477,11 @@ public sealed class StorageBrowserModel(AppDbContext db, StorageObjects objects,
             case "copy" when row?.PayloadId != null:
                 await objects.Copy(Account,c,row,name ?? "",null);
                 break;
-            case "move" when Files && row?.PayloadId != null:
-                await objects.MoveFile(c,row,name ?? "");
+            case "move" when (Files || Hierarchical) && row != null:
+                access.Require(ObjectType, "delete");
+                if (Hierarchical) access.Require(ObjectType,"move/action");
+                if (row.PayloadId == null && !confirm) throw new InvalidDataException("Confirm moving the directory and its contents.");
+                await objects.MoveTree(Account,c,row,name ?? "");
                 break;
             case "replace" when row != null && confirm:
                 await objects.Put(Account, c, row.Path, bytes, upload?.ContentType ?? "", version, true);
@@ -323,7 +489,7 @@ public sealed class StorageBrowserModel(AppDbContext db, StorageObjects objects,
             case "delete" when row != null && confirm:
                 await objects.Remove(Account, c, row);
                 break;
-            case "snapshot" when Files ? row == null : row?.PayloadId != null && row.Tier != "Archive":
+            case "snapshot" when Files ? row == null : !Hierarchical && row?.PayloadId != null && row.Tier != "Archive":
                 await objects.Capture(c, row, Files ? "Share snapshot" : "Blob snapshot");
                 break;
             case "restore" when row != null && confirm:
@@ -332,11 +498,14 @@ public sealed class StorageBrowserModel(AppDbContext db, StorageObjects objects,
             case "deleteView" when confirm && view != c.Id:
                 await objects.RetireView(Account,c,selected);
                 break;
-            case "tier" when !Files && row != null && Account.Settings.Performance == "Standard":
+            case "tier" when !Files && row?.PayloadId != null && Account.Settings.Performance == "Standard":
                 if (option is not ("Hot" or "Cool" or "Cold" or "Archive") ||
                     option == "Archive" && Account.Settings.Redundancy is not ("LRS" or "GRS") ||
                     row.Tier == "Archive" && !confirm) throw new InvalidDataException("Choose an eligible tier. Confirm simulated rehydration to leave Archive.");
                 if (row.PendingTier != null) throw new InvalidDataException("Complete the pending local rehydration first.");
+                if (option == "Archive" && (row.PayloadId == null ||
+                    await db.Set<StorageReplicationRule>().AnyAsync(r => r.SourceId == c.Id || r.DestinationId == c.Id)))
+                    throw new InvalidDataException("The local replication profile requires online source and destination blobs.");
                 if (row.Tier == "Archive" && option != "Archive") row.PendingTier = option;
                 else row.Tier = option;
                 row.Version = Guid.NewGuid();

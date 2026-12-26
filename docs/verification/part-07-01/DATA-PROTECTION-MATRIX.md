@@ -64,3 +64,6 @@ dotnet test AzureScope.sln -c Debug --no-restore -m:1 --verbosity minimal --filt
 dotnet test AzureScope.sln -c Debug --no-restore -m:1 --verbosity minimal
 dotnet test AzureScope.sln -c Release --no-restore -m:1 --verbosity minimal
 ```
+
+
+Storage continuation · [Part 7 A+B](../part-07/PACKAGE-AB-COMPLETION.md) adds scoped single-blob replay, journal-backed object replication, directory operations and retention locks. PARTIALLY IMPLEMENTED, owner execution pending. Historical status rows above predate this work.
