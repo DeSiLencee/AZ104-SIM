@@ -12,6 +12,9 @@ namespace AzureScope.Tests;
 
 public sealed class DirectoryTests : IDisposable
 {
+    private sealed record HistoricalComputeRow(Guid Id, string Name, Guid GroupId, Guid? ParentId,
+        Guid? PublicId, Guid? SubnetId, string Kind);
+
     sealed class Clock : TimeProvider
     {
         public DateTimeOffset Instant = DateTimeOffset.UtcNow;
@@ -94,10 +97,13 @@ public sealed class DirectoryTests : IDisposable
             var web = await previous.Set<Subnet>().AsNoTracking()
                 .Select(s => new { s.Id, s.ParentId, s.Name, s.Prefix }).SingleAsync();
             Assert.Equal((subnet, net.Id, "web", "10.0.1.0/24"), (web.Id, web.ParentId, web.Name, web.Prefix));
-            var rows = await previous.Set<ComputeResource>().AsNoTracking()
-                .Select(x => new { x.Id, x.Name, x.Group, x.ParentId, PublicId = x is Nic ? ((Nic)x).PublicId : null,
-                    SubnetId = x is Nic ? (Guid?)((Nic)x).SubnetId : null, Kind = EF.Property<string>(x, "Kind") })
-                .ToListAsync();
+            // Kind predates the ResourceKind discriminator. Even a Nic type test
+            // would make EF read ResourceKind before ComputeEssentials runs.
+            var rows = await previous.Database.SqlQueryRaw<HistoricalComputeRow>("""
+                SELECT Id, Name, GroupId, ParentId, PublicId, SubnetId, Kind FROM ComputeResources
+                """).ToListAsync();
+            var ownerGroup = await previous.ResourceGroups.AsNoTracking().SingleAsync();
+            Assert.All(rows, row => Assert.Equal(ownerGroup.Id, row.GroupId));
             Assert.Contains(rows, x => x.Kind == "disk" && x.ParentId == vm);
             Assert.Contains(rows, x => x.Kind == "nic" && x.ParentId == vm && x.PublicId == ip && x.SubnetId == subnet);
             var cs = current ? await compute.Load() : rows.Select(row =>
@@ -110,7 +116,7 @@ public sealed class DirectoryTests : IDisposable
                     "ip" => new PublicIp { Id = row.Id },
                     _ => throw new InvalidOperationException(row.Kind)
                 };
-                resource.Group = row.Group;
+                resource.Group = ownerGroup;
                 resource.Name = row.Name;
                 return resource;
             }).ToList();

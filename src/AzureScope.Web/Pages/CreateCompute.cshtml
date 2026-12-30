@@ -31,6 +31,25 @@
 <label>@(vm?"Virtual machine name":disk?"Disk name":"Name") *<input asp-for="Input.Name"/></label>
 <label>Region *<select asp-for="Input.Location">@foreach(var region in ComputeCatalog.Regions){<option value="@region" data-zones="@ComputeCatalog.Zones(region)">@RegionCatalog.Display(region)</option>}</select></label>
 <p class="muted">Regions, zones and sizes follow offline training profiles. Live capacity and pricing are unavailable.</p>
+@if(Hosting.IsService(Model.Kind)){<partial name="_HostingBasics" model="Model"/>}
+@if(Model.Kind=="scale-sets"){
+    <h2>Orchestration</h2>
+    <p>Use an alphanumeric prefix of 1–9 characters. New instances use a fictional lab account. The supported placement is regional or single-zone.</p>
+    <p>Use 1–9 letters or digits for the scale set prefix. The lab supports a regional deployment or a single availability zone.</p>
+    <label>Orchestration mode<select asp-for="Input.Orchestration"><option>Flexible</option><option>Uniform</option></select></label>
+    <p>Flexible uses standard VM resources. Uniform uses a common instance model and set-level administration. Mode is fixed at creation. Both exercises use a shared template.</p>
+    <label>Availability zone<select asp-for="Input.Zone"><option value="0">Regional</option>@for(int z=1;z<=3;z++){<option value="@z">@z</option>}</select></label>
+    <label>Image<select asp-for="Input.Image">@foreach(var image in ComputeCatalog.Images){<option value="@image.Urn">@image.Label</option>}</select></label>
+    <label>Size<select asp-for="Input.Size">@foreach(var size in ComputeCatalog.Sizes){<option value="@size.Name">@size.Name · @size.Cpu vCPUs</option>}</select></label>
+    <label>Instance count<input asp-for="Input.Capacity" min="0" max="10"/></label>
+    <p>Training Operator · Use 1–9 letters or digits. A fictional administrator is assigned. Scale-in deletes the selected instances, their OS disks and interfaces.</p>
+}
+@if(Model.Kind=="snapshots"){
+    <label>Source type<select disabled><option>Disk</option></select></label>
+    <label>Source disk<select asp-for="Input.Target"><option value="">Choose a disk</option>
+    @foreach(var sourceDisk in Model.Items.OfType<ManagedDisk>()){<option value="@sourceDisk.Id">@sourceDisk.Name · @sourceDisk.Location · @sourceDisk.GiB GiB</option>}</select></label>
+    <p>Full regional snapshot · Deallocate the source VM first in this exercise. A snapshot preserves disk metadata independently of the source. Azure Backup adds scheduled recovery points and retention.</p>
+}
 @if(vm){
 <label>Availability options<select asp-for="Input.Availability"><option value="None">No infrastructure redundancy required</option><option value="Zone">Availability zone</option><option value="Set">Availability set</option></select></label>
 <label data-when="Availability" data-is="Set">Availability set<select asp-for="Input.Set"><option value="">Select a set</option>@foreach(var a in Model.Items.OfType<AvailabilitySet>()){<option value="@a.Id" data-subscription="@a.Group.SubscriptionId" data-region="@a.Location">@a.Name · @a.Location</option>}</select></label>
@@ -76,13 +95,40 @@
 }
 @if(ip){<label>Assignment<select disabled><option>Static</option></select></label><p>Simulated TEST-NET address only. No public connectivity.</p>}
 </section>
+@if(Model.Kind=="scale-sets"){
+<section hidden="@(step!="Disks")">
+    <h2>OS disk</h2>
+    <label>OS disk size (GiB)<input asp-for="Input.GiB" min="1" max="4095"/></label>
+    <label>OS disk type<select asp-for="Input.Storage">@foreach(var medium in ComputeCatalog.Storage){<option>@medium</option>}</select></label>
+</section>
+<section hidden="@(step!="Networking")">
+    <h2>Network interface</h2>
+    <label>Virtual network / Subnet<select asp-for="Input.Subnet"><option value="">Choose a subnet</option>
+    @foreach(var network in Model.Networks.Where(n=>n.IsVnet)){foreach(var segment in network.Subnets){
+        <option value="@segment.Id">@network.Name / @segment.Name · @segment.Prefix</option>
+    }}</select></label>
+    <label><input asp-for="Input.Accelerated"/> Enable accelerated networking</label>
+    <label>Load balancer backend pool<select asp-for="Input.BalancerId"><option value="">None</option>
+    @foreach(var pool in Model.Pools){<option value="@pool.Key">@pool.Value</option>}</select></label>
+    <a href="/services/load-balancers">Load balancers</a>
+</section>
+<section hidden="@(step!="Scaling")">
+    <partial name="_ScaleRules" model="p"/>
+</section>
+}
 @if(vm || disk){
 <section hidden="@(step!=(vm?"Disks":"Basics"))">
-@if(vm){<h2>OS disk</h2><p class="muted">This simulator creates the OS disk from the selected image and offers a subset of Azure disk types.</p>}else{<label>Source type<select disabled><option>None (empty disk)</option></select></label>}
+@if(vm){<h2>OS disk</h2><p class="muted">This simulator creates the OS disk from the selected image and offers a subset of Azure disk types.</p>}else{<label>Source type<select asp-for="Input.SnapshotId"><option value="">None (empty disk)</option>
+@foreach(var copy in Model.Items.OfType<DiskSnapshot>()){<option value="@copy.Id">Snapshot · @copy.Name · @copy.CapacityGiB GiB</option>}</select></label>
+<p>For a snapshot, the copy inherits its OS type and size. Select a compatible zone.</p>}
 <label>@(vm?"OS disk size":"Size") (GiB)<input asp-for="Input.GiB"/></label>
 <label>@(vm?"OS disk type":"Storage type")<select asp-for="Input.Storage">@foreach(var t in ComputeCatalog.Storage){<option>@t</option>}</select></label>
 @if(vm){<label><input asp-for="Input.DeleteOs"/> Delete with VM</label>}
 <label>Encryption type<select disabled><option>Encryption at rest with a platform-managed key</option></select></label>
+@if(vm && Inventory.Operator){
+<label><input asp-for="Input.EncryptionAtHost"/> Encryption at host</label>
+<p>Choose a supported Dsv5 or Esv5 lab size. This setting also covers host caches and temporary disks.</p>
+}
 @if(vm){<h2>Data disks</h2><partial name="_DataDisk" model="data"/>}
 </section>
 }
@@ -90,6 +136,13 @@
 <section hidden="@(step!=(vm?"Networking":"Basics"))">
 <h2>Network interface</h2>
 @if(vm){
+@if(Inventory.Operator){
+    <label>Network interface<select asp-for="Input.PrimaryNic"><option value="">Create new</option>
+    @foreach(var spare in Model.Items.OfType<Nic>().Where(x=>x.ParentId==null)){
+        <option value="@spare.Id">@spare.Name · @spare.PrivateIp · @spare.Location</option>
+    }</select></label>
+    <p>For an existing NIC choose its current subnet and leave public IP, security and inbound overrides at None. The NIC preserves its addresses, security group and acceleration setting.</p>
+}
 <label><input asp-for="Input.CreateVnet"/> Create new virtual network</label>
 <div id="new-vnet">
 <label>Name<input asp-for="Input.NetworkName"/></label>
@@ -122,6 +175,7 @@
 @if(step is "Management" or "Monitoring" or "Advanced"){
 <h2>@step</h2><p>@(step switch{"Management"=>"Managed identity, auto-shutdown, patching and backup","Monitoring"=>"Monitoring, alerts and boot diagnostics",_=>"Extensions, custom data and host placement"}) are unavailable in this simulator.</p>
 }
+@if(Hosting.IsService(Model.Kind)){<partial name="_HostingSteps" model="Model"/>}
 <partial name="_TagFields" model="tags"/>
 @if(step=="Review + create"){
 if(Model.Error!=null){<p role="alert" class="availability validation-error">@Model.Error</p>}else{<p class="availability validation-success">Validation passed.</p>}
@@ -129,11 +183,31 @@ if(Model.Error!=null){<p role="alert" class="availability validation-error">@Mod
 <dt>Subscription</dt><dd>@Model.Subscriptions.FirstOrDefault(x=>x.Id==p.Subscription)?.Name</dd>
 <dt>Resource group</dt><dd>@Model.Groups.FirstOrDefault(x=>x.Id==p.Group)?.Name</dd>
 <dt>Name</dt><dd>@p.Name</dd><dt>Region</dt><dd>@RegionCatalog.Display(p.Location)</dd>
-<dt>Availability</dt><dd>@(p.Set!=null?Model.Items.FirstOrDefault(x=>x.Id==p.Set)?.Name:p.Zone==0?"Regional":"Zone "+p.Zone)</dd>
+@if(Hosting.IsService(Model.Kind)){
+    var profile=p.Hosting;
+    <dt>Resource type</dt><dd>@Hosting.Types[Model.Kind].Label</dd>
+    @if(Model.Kind=="container-registries"){<dt>Pricing plan</dt><dd>@profile.Tier</dd>}
+    @if(Model.Kind is "container-apps" or "container-instances" || Model.Kind=="app-services" && profile.Publish=="Container"){
+        <dt>Image</dt><dd>@(Model.Items.FirstOrDefault(x=>x.Id==profile.Registry)?.Name ?? "Public sample") · @profile.Image</dd>
+    }
+    @if(Model.Kind is "container-apps" or "container-instances"){
+        <dt>Resources</dt><dd>@profile.Cpu cores · @profile.Memory GiB · @profile.Label</dd>
+        <dt>Networking</dt><dd>@(Model.Kind=="container-apps"?profile.Ingress:profile.Access) · @profile.Port · @profile.Environment</dd>
+    }
+    @if(Model.Kind=="app-service-plans"){<dt>Operating System</dt><dd>@profile.Os</dd><dt>Pricing plan</dt><dd>@profile.Tier · @profile.Capacity instances</dd>}
+    @if(Model.Kind=="app-services"){
+        <dt>Publish</dt><dd>@profile.Publish · @profile.Os · @(profile.Publish=="Code"?profile.Runtime:profile.Image)</dd>
+        <dt>App Service Plan</dt><dd>@(Model.Items.FirstOrDefault(x=>x.Id==profile.Plan)?.Name ?? profile.NewPlan+" · "+profile.Tier)</dd>
+    }
+}else{<dt>Availability</dt><dd>@(p.Set!=null?Model.Items.FirstOrDefault(x=>x.Id==p.Set)?.Name:p.Zone==0?"Regional":"Zone "+p.Zone)</dd>}
 @if(vm){<dt>Image</dt><dd>@p.Image</dd><dt>Size</dt><dd>@p.Size</dd><dt>Authentication type</dt><dd>@p.Authentication (fictional)</dd><dt>Data disk</dt><dd>@p.Data @p.DiskName</dd><dt>Inbound port</dt><dd>@(p.Port==0?"None":p.Port.ToString())</dd>}
 @if(vm||disk){<dt>Disk</dt><dd>@p.Storage · @p.GiB GiB</dd>}
+@if(vm){<dt>Primary interface</dt><dd>@(Model.Items.FirstOrDefault(n=>n.Id==p.PrimaryNic)?.Name ?? "Create new")</dd>
+<dt>Encryption at host</dt><dd>@(p.EncryptionAtHost?"Enabled":"Disabled")</dd>}
 @if(vm||nic){<dt>Subnet</dt><dd>@(p.CreateVnet?p.NetworkName+" / "+p.SubnetName:Model.Networks.SelectMany(x=>x.Subnets).FirstOrDefault(s=>s.Id==p.Subnet)?.Name)</dd><dt>Public IP</dt><dd>@(p.NewPublic?"New":Model.Items.FirstOrDefault(a=>a.Id==p.Public)?.Name??"None")</dd><dt>NSG</dt><dd>@(Model.Networks.FirstOrDefault(a=>a.Id==p.Nsg)?.Name??p.Security)</dd>}
 @if(ip){<dt>SKU</dt><dd>Standard IPv4 · Static</dd>}
+@if(Model.Kind=="scale-sets"){<dt>Orchestration</dt><dd>@p.Orchestration · @p.Capacity instances · @p.Size</dd><dt>Subnet</dt><dd>@Model.Networks.SelectMany(x=>x.Subnets).FirstOrDefault(x=>x.Id==p.Subnet)?.Name</dd>}
+@if(Model.Kind=="snapshots"){<dt>Source</dt><dd>@Model.Items.FirstOrDefault(x=>x.Id==p.Target)?.Name</dd>}
 @if(Model.Kind=="availability-sets"){<dt>Domains</dt><dd>@p.Faults fault · @p.Updates update</dd>}
 <dt>Tags</dt><dd>@string.Join(", ",TagField.Read(Model.Tags).Select(t=>t.Name+"="+t.Value))</dd></dl>
 }

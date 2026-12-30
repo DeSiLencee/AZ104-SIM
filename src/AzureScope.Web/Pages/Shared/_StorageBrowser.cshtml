@@ -12,6 +12,12 @@
     @if(c != null){
         <text>/ </text><a href="@Model.Link(c.Id, Model.Selected?.Id)">@c.Name</a>
         <a href="@(Model.Link(c.Id) + "&iam=true")">Access control (IAM)</a>
+        @if(Model.Files && c.Protocol == "SMB"){
+            <a href="@(Model.Account.Route + "/practice/files?scope=" + c.Id)">Identity-based access</a>
+        }
+        @if(c.Protocol != "NFS"){
+            <a href="@(Model.Account.Route + "/practice/policy?scope=" + c.Id)">Access policy</a>
+        }
         var path = "";
         foreach(var part in Model.Folder.Split('/', StringSplitOptions.RemoveEmptyEntries)){
             path = path.Length == 0 ? part : path + "/" + part;

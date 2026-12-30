@@ -73,7 +73,7 @@ public static class Policy
         switch (expression)
         {
             case "Any": case "VirtualNetwork": return true;
-            case "AzureLoadBalancer": return false;
+            case "AzureLoadBalancer": return ip == Cidr.Ip("168.63.129.16");
             case "Internet":
                 foreach (var range in new[] { "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10" })
                     if (new Cidr(range).Contains(new(Cidr.Format(ip) + "/32"))) return false;
@@ -83,7 +83,7 @@ public static class Policy
                 return expression.Contains('/') ? new Cidr(expression).Contains(new(Cidr.Format(ip) + "/32")) : Cidr.Ip(expression) == ip;
         }
     }
-    public static Result Evaluate(IReadOnlyList<NetworkResource> all, Flow flow, Flow? established = null, Guid? sourceNic = null, Guid? destinationNic = null)
+    public static Result Evaluate(IReadOnlyList<NetworkResource> all, Flow flow, Flow? established = null, Guid? sourceNic = null, Guid? destinationNic = null, Func<string,bool,bool>? member = null)
     {
         (NetworkResource, Subnet) Endpoint(Guid id, string ip)
         {
@@ -103,23 +103,7 @@ public static class Policy
         if (established != null)
             return established.Reverse() == flow ? new(Outcome.Allowed, topology + " · Response to established flow. Reverse NSG rules are not required.")
                 : new(Outcome.Indeterminate, "No matching established flow.");
-        Decision Check(Guid? nsgId, string direction)
-        {
-            if (nsgId == null) return new(Outcome.Allowed, direction, null, null, null, "No NSG at this layer.");
-            var nsg = all.SingleOrDefault(x => x.Id == nsgId && !x.IsVnet);
-            if (nsg != null)
-                foreach (var r in nsg.Rules.Where(x => x.Direction == direction).OrderBy(x => x.Priority))
-                {
-                    if (r.Protocol != "Any" && r.Protocol != flow.Protocol || !Port(r.SourcePorts, flow.SourcePort, portless)
-                        || !Port(r.DestinationPorts, flow.DestinationPort, portless)) continue;
-                    var from = Address(r.Source, Cidr.Ip(flow.Source));
-                    var to = Address(r.Destination, Cidr.Ip(flow.Destination));
-                    if (from == false || to == false) continue;
-                    if (from == null || to == null) return new(Outcome.Indeterminate, direction, nsg.Name, r.Name, r.Priority, "Service tag membership is unknown.");
-                    return new(r.Action == "Allow" ? Outcome.Allowed : Outcome.Denied, direction, nsg.Name, r.Name, r.Priority, "First matching rule.");
-                }
-            return new(Outcome.Indeterminate, direction, nsg?.Name, null, null, "Missing policy or no matching rule.");
-        }
+        Decision Check(Guid? id,string direction) => Inspect(all,flow,id,direction,member);
         var layers = new[] { Check(sourceNic, "Outbound"), Check(a.NsgId, "Outbound"), Check(b.NsgId, "Inbound"), Check(destinationNic, "Inbound") };
         static Decision Combine(Decision first, Decision second) => first.Result != Outcome.Allowed || second.Nsg == null ? first : second;
         var outbound = Combine(layers[0], layers[1]);
@@ -127,4 +111,32 @@ public static class Policy
         var outcome = outbound.Result == Outcome.Allowed ? inbound.Result : outbound.Result;
         return new(outcome, topology, outbound, inbound, outcome == Outcome.Allowed ? flow : null, layers);
     }
+    public static Decision Inspect(IReadOnlyList<NetworkResource> all,Flow flow,Guid? nsgId,string direction,
+        Func<string,bool,bool>? member = null,bool connected = true)
+    
+        {
+            bool portless = flow.Protocol is "ICMP" or "ESP" or "AH";
+            if (!portless && (flow.Protocol is not ("TCP" or "UDP") || flow.SourcePort is < 0 or > 65535 || flow.DestinationPort is < 0 or > 65535))
+                throw new NetworkError("Check the protocol and ports.");
+            if (nsgId == null) return new(Outcome.Allowed, direction, null, null, null, "No NSG at this layer.");
+            var nsg = all.SingleOrDefault(x => x.Id == nsgId && !x.IsVnet);
+            bool? Matches(string selector,uint ip)
+            {
+                if (selector == "VirtualNetwork") return connected;
+                if (selector == "Internet" && !connected) return true;
+                return Address(selector,ip);
+            }
+            if (nsg != null)
+                foreach (var r in nsg.Rules.Where(x => x.Direction == direction).OrderBy(x => x.Priority))
+                {
+                    if (r.Protocol != "Any" && r.Protocol != flow.Protocol || !Port(r.SourcePorts, flow.SourcePort, portless)
+                        || !Port(r.DestinationPorts, flow.DestinationPort, portless)) continue;
+                    bool? from = r.Source.StartsWith("asg:") ? member?.Invoke(r.Source,true) : Matches(r.Source, Cidr.Ip(flow.Source));
+                    bool? to = r.Destination.StartsWith("asg:") ? member?.Invoke(r.Destination,false) : Matches(r.Destination, Cidr.Ip(flow.Destination));
+                    if (from == false || to == false) continue;
+                    if (from == null || to == null) return new(Outcome.Indeterminate, direction, nsg.Name, r.Name, r.Priority, "Service tag membership is unknown.");
+                    return new(r.Action == "Allow" ? Outcome.Allowed : Outcome.Denied, direction, nsg.Name, r.Name, r.Priority, "First matching rule.");
+                }
+            return new(Outcome.Indeterminate, direction, nsg?.Name, null, null, "Missing policy or no matching rule.");
+        }
 }

@@ -68,6 +68,24 @@ public enum ProtectionScope { Both, Blobs, Files }
 
 public sealed class ComputeInput
 {
+    public HostingInput Hosting { get; set; } = new();
+    public bool EncryptionAtHost { get; set; }
+    public Guid? ReplacementDisk { get; set; }
+    public Guid? PrimaryNic { get; set; }
+    public Guid? SnapshotId { get; set; }
+    public Guid? DestinationGroup { get; set; }
+    public Guid? BalancerId { get; set; }
+    public string Orchestration { get; set; } = "Flexible";
+    public int Capacity { get; set; } = 2;
+    public int Minimum { get; set; } = 1;
+    public int DefaultCount { get; set; } = 2;
+    public int Maximum { get; set; } = 5;
+    public int Low { get; set; } = 25;
+    public int High { get; set; } = 75;
+    public int? CpuSample { get; set; }
+    public bool Automatic { get; set; }
+    public bool RetainDependencies { get; set; }
+    public bool IncludeDependencies { get; set; }
     public ProtectionScope ProtectionScope { get; set; }
     public Dictionary<Guid, Guid> SubnetParents { get; set; } = [];
     public Dictionary<Guid, Guid> SubnetSubscriptions { get; set; } = [];

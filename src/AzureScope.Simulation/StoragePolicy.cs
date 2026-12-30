@@ -164,7 +164,7 @@ public static class StoragePolicy
             Sftp = input.Sftp,
             CopyScope = input.CopyScope, CrossTenant = input.CrossTenant
         };
-        if (next != input) throw new NetworkError("Only the displayed mutable account settings can be changed.");
+        if (next != input.WithPractice(old.PracticeState)) throw new NetworkError("Only the displayed mutable account settings can be changed.");
         Validate(next, account.Location);
         account.Settings = next;
     }

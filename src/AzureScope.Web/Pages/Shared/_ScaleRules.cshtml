@@ -1,0 +1,14 @@
+@model ComputeInput
+<h2>Scaling</h2>
+<label>Scaling mode<select name="Input.Automatic">
+    <option value="false" selected="@(!Model.Automatic)">Manual scale</option>
+    <option value="true" selected="@Model.Automatic">Custom autoscale</option>
+</select></label>
+<h3>Instance limits</h3>
+<label>Minimum<input name="Input.Minimum" type="number" min="1" max="10" value="@Model.Minimum"/></label>
+<label>Maximum<input name="Input.Maximum" type="number" min="1" max="10" value="@Model.Maximum"/></label>
+<label>Default<input name="Input.DefaultCount" type="number" min="1" max="10" value="@Model.DefaultCount"/></label>
+<h3>Scale rules · Percentage CPU</h3>
+<label>Increase by one above (%)<input name="Input.High" type="number" min="1" max="100" value="@Model.High"/></label>
+<label>Decrease by one below (%)<input name="Input.Low" type="number" min="0" max="99" value="@Model.Low"/></label>
+<p>Each evaluation uses one supplied period average. Equal thresholds hold capacity. Missing data restores at least the default. Saving automatic limits can change capacity immediately.</p>

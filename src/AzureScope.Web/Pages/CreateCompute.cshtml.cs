@@ -15,9 +15,10 @@ public class CreateComputeModel(AzureScope.Web.Portal.PortalInventory inventory,
     [BindProperty] public ComputeInput Input { get; set; } = new();
     [BindProperty] public List<TagField> Tags { get; set; } = [];
     public string Kind { get; private set; } = "";
+    public Dictionary<Guid,string> Pools { get; private set; } = [];
     public bool Vm => Kind == "virtual-machines";
     public bool Storage => Kind == "storage-accounts";
-    public string[] Steps => Storage ? ["Basics", "Advanced", "Networking", "Data protection", "Security", "Encryption", "Tags", "Review + create"] : Vm ? ["Basics", "Disks", "Networking", "Management", "Monitoring", "Advanced", "Tags", "Review + create"] : ["Basics", "Tags", "Review + create"];
+    public string[] Steps => Hosting.IsService(Kind) ? Hosting.Steps(Kind) : Storage ? ["Basics", "Advanced", "Networking", "Data protection", "Security", "Encryption", "Tags", "Review + create"] : Kind == "scale-sets" ? ["Basics", "Disks", "Networking", "Scaling", "Tags", "Review + create"] : Vm ? ["Basics", "Disks", "Networking", "Management", "Monitoring", "Advanced", "Tags", "Review + create"] : ["Basics", "Tags", "Review + create"];
     public string Step { get; private set; } = "Basics";
     public string? Error { get; private set; }
     public IReadOnlyList<ResourceGroup> Groups { get; private set; } = [];
@@ -26,11 +27,15 @@ public class CreateComputeModel(AzureScope.Web.Portal.PortalInventory inventory,
     public List<NetworkResource> Networks { get; private set; } = [];
     async Task Load(string kind)
     {
+        if (kind == "scale-sets") Pools = await inventory.Balancers();
         Kind = kind; var catalog = ServiceCatalog.Find(kind)!;
         ViewData["ParentLabel"] = catalog.Name; ViewData["ParentRoute"] = catalog.Route;
         ViewData["Title"] = kind switch
         {
             "storage-accounts" => "Create a storage account",
+            _ when Hosting.IsService(kind) => "Create " + Hosting.Types[kind].Label,
+            "scale-sets" => "Create a virtual machine scale set",
+            "snapshots" => "Create snapshot",
             "virtual-machines" => "Create a virtual machine",
             "disks" => "Create a managed disk",
             "network-interfaces" => "Create network interface",
@@ -43,13 +48,38 @@ public class CreateComputeModel(AzureScope.Web.Portal.PortalInventory inventory,
     public async Task<IActionResult> OnGetAsync(string kind)
     {
         if (!ComputeResource.Supported(kind)) return NotFound();
+        if ((Hosting.IsService(kind) || kind is ("snapshots" or "scale-sets")) && !inventory.Operator) return StatusCode(403);
         if (kind == "storage-accounts")
             Input.Account = new() { BlobDays = 7, ContainerDays = 7, ShareDays = 7 };
-        await Load(kind); Input.Subscription = Subscriptions.FirstOrDefault()?.Id ?? Guid.Empty; Input.DeleteOs = true; Tags.Add(new()); return Page();
+        await Load(kind);
+        if (inventory.Operator && Guid.TryParse(Request.Query["source"],out var source) &&
+            Items.SingleOrDefault(a => a.Id == source) is { } origin)
+        {
+            Input.Group = origin.GroupId;
+            Input.Subscription = origin.Group.SubscriptionId;
+            Input.Location = origin.Location;
+            if (kind == "app-services" && origin is Hosting { Product: "app-service-plans" } plan)
+            {
+                Input.Hosting.Plan = plan.Id;
+                Input.Hosting.Os = plan.Configuration.Os;
+            }
+            if (origin is AvailabilitySet && kind == "virtual-machines")
+            {
+                Input.Set = origin.Id;
+                Input.Availability = "Set";
+            }
+            if (origin is ManagedDisk && kind == "snapshots") Input.Target = source;
+            if (origin is DiskSnapshot && kind == "disks") Input.SnapshotId = source;
+        }
+        if (Input.Subscription == Guid.Empty) Input.Subscription = Subscriptions.FirstOrDefault()?.Id ?? Guid.Empty;
+        Input.DeleteOs = true;
+        Tags.Add(new());
+        return Page();
     }
     public async Task<IActionResult> OnPostAsync(string kind, string? action, int? remove)
     {
         if (!ComputeResource.Supported(kind)) return NotFound();
+        if ((Hosting.IsService(kind) || kind is ("snapshots" or "scale-sets")) && !inventory.Operator) return StatusCode(403);
         await Load(kind);
         if (Vm && Request.Form["Inbound"] == "None")
         {

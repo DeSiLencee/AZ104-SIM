@@ -1,0 +1,47 @@
+@model CreateComputeModel
+@{
+    var kind = Model.Kind;
+    var resources = Model.Items.OfType<Hosting>();
+}
+<p class="muted">Training Operator · Metadata simulation only. Use fictional names and sample values.</p>
+@if(kind == "container-registries")
+{
+    <label>Pricing plan<select asp-for="Input.Hosting.Tier"><option>Basic</option><option>Standard</option><option>Premium</option></select></label>
+    <p>Choose 5–50 letters or digits. The lab checks availability locally.</p>
+}
+@if(kind is "app-services" or "app-service-plans")
+{
+    @if(kind == "app-services")
+    {
+        <label>Publish<select asp-for="Input.Hosting.Publish"><option>Code</option><option>Container</option></select></label>
+        <label>Runtime stack (Code)<select asp-for="Input.Hosting.Runtime"><option>.NET 10</option><option>Node 22</option><option>Python 3.13</option></select></label>
+    }
+    <label>Operating System<select asp-for="Input.Hosting.Os"><option>Linux</option><option>Windows</option></select></label>
+    @if(kind == "app-service-plans")
+    {
+        <label>Pricing plan<select asp-for="Input.Hosting.Tier"><option>Free</option><option>Basic</option><option>Standard</option><option>PremiumV3</option></select></label>
+        <label>Instance count<input asp-for="Input.Hosting.Capacity"/></label>
+    }
+    else
+    {
+        <h2>Pricing plans</h2>
+        <label>App Service Plan<select asp-for="Input.Hosting.Plan"><option value="">Select a plan</option>
+        @foreach(var plan in resources.Where(x=>x.Product=="app-service-plans")){
+            <option value="@plan.Id">@plan.Name · @plan.Location · @plan.Configuration.Os · @plan.Configuration.Tier</option>
+        }</select></label>
+        <p>Choose an existing plan in the same region and subscription with the same operating system, or leave that selection empty and create a plan below.</p>
+        <label>Create new · Plan name<input asp-for="Input.Hosting.NewPlan"/></label>
+        <label>Pricing plan (new plan only)<select asp-for="Input.Hosting.Tier"><option>Free</option><option>Basic</option><option>Standard</option><option>PremiumV3</option></select></label>
+    }
+}
+@if(kind=="container-apps")
+{
+    <label>Container Apps environment (practice name)<input asp-for="Input.Hosting.Environment"/></label>
+}
+@if(kind is "container-instances" or "app-services"){
+    <partial name="_HostingImage" model="Model.Items"/>
+}
+@if(kind=="container-instances"){
+    <label>CPU cores<input asp-for="Input.Hosting.Cpu"/></label>
+    <label>Memory (GiB)<input asp-for="Input.Hosting.Memory"/></label>
+}

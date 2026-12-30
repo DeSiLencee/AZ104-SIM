@@ -6,7 +6,7 @@ public sealed record AssignmentScope(Guid Id, Subscription Subscription, Resourc
     public Guid? ServiceScopeId { get; init; }
     public Guid? StorageAccountId { get; init; }
     public string IamUrl => StorageAccountId.HasValue ? Route + "&iam=true" : Route + (Kind is "Subscription" or "Group" ? "?section=iam" : "?tab=Access%20control%20%28IAM%29");
-    public string AssignmentsUrl => IamUrl+"&view=assignments";
+    public string AssignmentsUrl => Kind=="ManagementGroup" ? Route : IamUrl+"&view=assignments";
     public bool Matches(string armId) => ArmId.Equals(armId,StringComparison.OrdinalIgnoreCase);
 }
 
@@ -38,6 +38,7 @@ public interface IAssignmentStore
     Task<T> InReadSnapshot<T>(Func<Task<T>> read);
     Task<List<AzureScope.Core.Compute.StorageServiceScope>> StorageServices(Guid? id = null);
     Task<List<AzureScope.Core.Compute.StorageCollection>> StorageCollections(Guid? id = null);
+    Task<GovernanceState> Governance(Guid tenant) => Task.FromResult(new GovernanceState());
     Task<List<RoleAssignment>> ForTenant(Guid tenant);
     Task<List<RoleAssignment>> Direct(AssignmentScope scope);
     Task<List<CustomRole>> Definitions(Guid tenant);

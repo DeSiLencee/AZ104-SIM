@@ -1,5 +1,10 @@
 # Owner verification
 
+## Current A2 handoff
+
+Owner verified HF1 at 431/431 in Debug and Release. A2 is source-reviewed only, with 446 expected per configuration. Use the linked Owner commands in order for all 15 steps. The targeted filter includes one expanded HF1 case. Defer browser scenarios to the end of Part 7. See [A2 reconciliation and owner commands](CLOSURE-1-FINAL-A2.md).
+
+
 From the solution root in an isolated checkout with dependencies restored, run each separately.
 
 ```sh
@@ -69,3 +74,13 @@ R1–R7 are partially implemented. See the scope, owner commands and remaining g
 ## Closure 1.1 · recovery
 
 HF1 passed 390/390 in Debug and Release. Use the linked recovery and upgrade filters, then both complete configurations. Browser scenarios stay deferred until the end of Part 7. See [Closure 1.1 recovery](CLOSURE-1-1-RECOVERY.md).
+
+
+## Closure 1 final · partial checkpoint
+
+Owner-confirmed HF1 baseline 400/400 in both Debug and Release. The new SMB directory copy, legacy exclusions, regional savepoint and three tests await execution. F1 and F2 are partial. F3–F7 remain open. [Remaining work and exact owner commands](CLOSURE-1-FINAL.md).
+
+
+## Closure 1 Final A · partial
+
+Owner baseline 403/403 Debug and Release. Source-only delta, runtime and browser checks pending. Use the linked isolated-copy commands and filters for the 28 authored cases and full suites. The 431 count is an estimate. [Final A evidence and owner commands](CLOSURE-1-FINAL-A.md).

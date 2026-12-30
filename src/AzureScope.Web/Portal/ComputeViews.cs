@@ -13,6 +13,13 @@ public static class ComputeViews
         {
             "storage-accounts" => ["Performance", "Replication", "Account kind", "Access tier", "Tags"],
             "virtual-machines" => ["Status", "Operating system", "Size"],
+            "container-registries" => ["Login server", "SKU"],
+            "container-instances" => ["Status", "Image", "CPU"],
+            "container-apps" => ["Environment", "Ingress", "Revisions"],
+            "app-service-plans" => ["Operating System", "Pricing plan", "Instance count"],
+            "app-services" => ["Status", "App Service plan", "Publish"],
+            "scale-sets" => ["Orchestration mode", "Size", "Instances"],
+            "snapshots" => ["Size (GiB)", "OS type"],
             "disks" => ["Size (GiB)", "Storage type", "OS type", "Disk state", "Owner", "Zone"],
             "network-interfaces" => ["Private IP address", "Virtual machine"],
             "public-ip-addresses" => ["IP address (simulated)", "SKU", "Associated to"],
@@ -27,6 +34,16 @@ public static class ComputeViews
                 StorageAccount a => [a.Settings.Performance, a.Settings.Sku.Split('_')[1], a.Settings.Kind,
                     a.Settings.Tier ?? "—", string.Join(", ", a.Tags.Select(t => t.Name + "=" + t.Value))],
                 VirtualMachine v => [runtime == null || runtime.Contains(v.Id) ? v.Power : "Unavailable", ComputeCatalog.GetImage(v.Image).Os, v.Size],
+                Hosting h => h.Product switch
+                {
+                    "container-registries" => [h.Name.ToLowerInvariant() + ".azurecr.io", h.Configuration.Tier],
+                    "container-instances" => [h.Configuration.Status, h.Configuration.Image, h.Configuration.Cpu.ToString()],
+                    "container-apps" => [h.Configuration.Environment, h.Configuration.Ingress, h.Configuration.Revisions.Count.ToString()],
+                    "app-service-plans" => [h.Configuration.Os, h.Configuration.Tier, h.Configuration.Capacity.ToString()],
+                    _ => [h.Configuration.Status, parent, h.Configuration.Publish]
+                },
+                VmScaleSet set => [set.Profile.Mode,set.Profile.Size,items.Count(x => x.ParentId == set.Id).ToString()],
+                DiskSnapshot snap => [snap.CapacityGiB.ToString(),snap.OperatingSystem ?? "Data"],
                 ManagedDisk d => [d.GiB.ToString(), d.Storage, d.Os ?? "—", d.ParentId == null ? "Unattached" : "Attached", parent, d.Zone == 0 ? "—" : d.Zone.ToString()],
                 Nic n => [n.PrivateIp, parent],
                 PublicIp ip => [ip.Address, "Standard", items.OfType<Nic>().FirstOrDefault(n => n.PublicId == ip.Id)?.Name ?? "—"],

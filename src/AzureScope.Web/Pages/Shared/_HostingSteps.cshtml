@@ -1,0 +1,31 @@
+@model CreateComputeModel
+@if(Model.Kind=="container-apps")
+{
+    <section hidden="@(Model.Step!="Container")">
+        <h2>Container details</h2>
+        <partial name="_HostingImage" model="Model.Items"/>
+        <label>CPU cores<input asp-for="Input.Hosting.Cpu"/></label>
+        <label>Memory (GiB)<input asp-for="Input.Hosting.Memory"/></label>
+        <label>Environment variable · MODE<select asp-for="Input.Hosting.Label"><option value="">None</option><option>Demo</option><option>Test</option><option>secretref:demo</option></select></label>
+    </section>
+    <section hidden="@(Model.Step!="Ingress")">
+        <label>Ingress traffic<select asp-for="Input.Hosting.Ingress"><option>External</option><option>Internal</option></select></label>
+        <label>Target port<input asp-for="Input.Hosting.Port"/></label>
+    </section>
+}
+@if(Model.Kind=="container-instances")
+{
+    <section hidden="@(Model.Step!="Networking")">
+        <label>Networking type<select asp-for="Input.Hosting.Access"><option>Public</option><option>Private</option></select></label>
+        <label>DNS name label (public only)<input asp-for="Input.Hosting.Environment"/></label>
+        <label>Subnet (private only)<select asp-for="Input.Hosting.Network"><option value="">None</option>
+        @foreach(var network in Model.Networks.Where(x=>x.IsVnet)){
+            @foreach(var subnet in network.Subnets){<option value="@subnet.Id">@network.Name / @subnet.Name · @network.Location</option>}
+        }</select></label>
+        <label>Port (TCP)<input asp-for="Input.Hosting.Port"/></label>
+    </section>
+    <section hidden="@(Model.Step!="Advanced")">
+        <label>Restart policy<select asp-for="Input.Hosting.Restart"><option>Always</option><option>OnFailure</option><option>Never</option></select></label>
+        <label>Environment variable · MODE<select asp-for="Input.Hosting.Label"><option value="">None</option><option>Demo</option><option>Test</option></select></label>
+    </section>
+}

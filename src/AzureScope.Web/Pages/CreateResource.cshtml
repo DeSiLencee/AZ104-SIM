@@ -4,7 +4,9 @@
     ViewData["Title"] = "Create a resource";
     var products = new Dictionary<string, string>
     {
-        ["disks"] = "Create an empty managed data disk.",
+        ["disks"] = "Create an empty disk or restore a snapshot.",
+        ["snapshots"] = "Capture a point-in-time copy of a managed disk.",
+        ["scale-sets"] = "Create and scale virtual machine instances.",
         ["network-interfaces"] = "Connect a VM to a subnet.",
         ["public-ip-addresses"] = "Reserve a simulated Standard IPv4 address.",
         ["availability-sets"] = "Group virtual machines across fault and update domains.",
@@ -12,6 +14,9 @@
         ["resource-groups"] = "Manage related resources together.",
         ["storage-accounts"] = "Store blobs, files, queues and tables.",
         ["virtual-networks"] = "Connect resources in a private network.",
+        ["app-service-plans"] = "Choose the hosting tier and capacity for your apps.",
+        ["container-apps"] = "Deploy a revision with HTTP scaling.",
+        ["container-registries"] = "Manage images and tags.",
         ["app-services"] = "Host web apps and APIs.",
         ["sql"] = "Run a managed relational database.",
         ["container-instances"] = "Run containers on demand.",

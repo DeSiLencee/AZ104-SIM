@@ -1,3 +1,4 @@
+using AzureScope.Infrastructure;
 using AzureScope.Core.Compute;
 using AzureScope.Simulation.Compute;
 using AzureScope.Core.Networking;
@@ -7,7 +8,7 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace AzureScope.Web.Pages;
 
-public class TrafficModel(AzureScope.Web.Portal.PortalInventory inventory) : PageModel
+public class TrafficModel(AzureScope.Web.Portal.PortalInventory inventory, AppDbContext db) : PageModel
 {
     public List<NetworkResource> Networks { get; private set; } = [];
     [BindProperty] public Flow Packet { get; set; } = new(Guid.Empty, "", Guid.Empty, "", "TCP", 50000, 443);
@@ -48,6 +49,46 @@ public class TrafficModel(AzureScope.Web.Portal.PortalInventory inventory) : Pag
             }
             else if (!ModelState.IsValid) throw new NetworkError("Select both subnets and enter valid IPv4 addresses and numeric ports.");
             else Evaluation = Policy.Evaluate(all, Packet);
+            if (inventory.Operator && Evaluation.Layers != null)
+            {
+                var rows = await NetworkPracticeStore.Read(db);
+                if (rows.Count > 0)
+                {
+                    var a = Items.OfType<Nic>().SingleOrDefault(n => n.Id == SourceNic);
+                    var b = Items.OfType<Nic>().SingleOrDefault(n => n.Id == DestinationNic);
+                    var request = a != null && b != null
+                        ? new Flow(a.SubnetId,a.PrivateIp,b.SubnetId,b.PrivateIp,Packet.Protocol,Packet.SourcePort,Packet.DestinationPort)
+                        : Packet;
+                    foreach (var extra in rows.Where(x => x.Kind == "Rule"))
+                    {
+                        var rule = extra.Read<SecurityRule>();
+                        if (extra.SourceGroup.HasValue) rule.Source = "asg:" + extra.SourceGroup;
+                        if (extra.TargetGroup.HasValue) rule.Destination = "asg:" + extra.TargetGroup;
+                        all.Single(n => n.Id == extra.PolicyId).Rules.Add(rule);
+                    }
+                    bool Member(string selector,bool from) => Items.OfType<Nic>().Any(n =>
+                        n.SubnetId == (from ? request.SourceSubnet : request.DestinationSubnet) &&
+                        n.PrivateIp == (from ? request.Source : request.Destination) &&
+                        rows.Any(x => x.Kind == "Member" && x.Owner == Guid.Parse(selector[4..]) && x.Asset == n.Id));
+                    Evaluation = Policy.Evaluate(all,request,sourceNic:a?.NsgId,destinationNic:b?.NsgId,member:Member);
+                    EffectiveRoute Lookup(Guid subnet,string address)
+                    {
+                        var vnet = Networks.Single(v => v.Subnets.Any(s => s.Id == subnet));
+                        var table = rows.SingleOrDefault(r => r.Kind=="Association" && r.SubnetId==subnet)?.Owner;
+                        var routes = rows.Where(r => r.Kind=="Route" && r.Owner==table).Select(r => r.Read<EffectiveRoute>());
+                        return NetworkExam.Select(NetworkExam.Routes(vnet,all,routes),address);
+                    }
+                    var next = Lookup(request.SourceSubnet,request.Destination);
+                    var reverse = Lookup(request.DestinationSubnet,request.Source);
+                    if (next.Hop is not ("Virtual network" or "VNet peering"))
+                        Evaluation = new(next.Hop=="None" ? Outcome.Unreachable : Outcome.Indeterminate,"Check the source route · " + next);
+                    else if (response && reverse.Hop is not ("Virtual network" or "VNet peering"))
+                    {
+                        Error = "Check the return route · " + reverse;
+                        return;
+                    }
+                }
+            }
             if (response)
             {
                 if (Evaluation.Established is Flow established)

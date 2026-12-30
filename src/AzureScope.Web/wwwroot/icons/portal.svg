@@ -64,4 +64,7 @@
   <symbol id="svc-container-registries" viewBox="0 0 24 24"><path fill="#0078d4" d="M5 8l7-4 7 4v8l-7 4-7-4Z"/><path fill="#50d5ff" d="M5 8l7-4 7 4-7 4Z"/><path fill="#164c95" d="M12 12l7-4v8l-7 4Z"/><path stroke="#7651c9" stroke-width="2" fill="none" d="M3 2h18M3 22h18"/></symbol>
   <symbol id="feedback" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none"/><path stroke="currentColor" stroke-width="1.6" fill="none" d="M5 5a10 10 0 1 0 14 0A10 10 0 0 0 5 5M8 14q4 6 8 0M8 9h2m4 0h2"/></symbol>
   <symbol id="dashboard" viewBox="0 0 24 24"><path fill="#009c92" d="M1 4h22v16H1Z"/><path stroke="#fff" stroke-width="2" fill="none" d="M4 14l5-5 4 4 5-6m1 5v5"/></symbol>
+  <symbol id="svc-snapshots" viewBox="0 0 24 24"><path fill="#50a8e8" d="M2 4h14v14H2z"/><path fill="#0067b8" d="M6 8h15v14H6z"/><circle cx="13.5" cy="15" r="5" fill="white"/><path d="M13.5 11v4l2 2" fill="none" stroke="#0067b8" stroke-width="1.5"/></symbol>
+<symbol id="svc-app-service-plans" viewBox="0 0 24 24"><path fill="#087bc1" d="M2 3h20v5H2zM2 10h20v5H2zM2 17h20v5H2z"/><path fill="#45c8ab" d="M16 3h6v5h-6z"/></symbol>
+<symbol id="svc-container-apps" viewBox="0 0 24 24"><path fill="#087bc1" d="M2 6l10-5 10 5-10 5zM2 8l9 5v10l-9-5zM13 13l9-5v10l-9 5z"/><path fill="#45c8ab" d="M16 3h6v5h-6z"/></symbol>
 </svg>

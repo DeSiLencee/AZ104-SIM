@@ -10,6 +10,7 @@
     string Edit(string op,Guid? id=null)=>Model.TabUrl(section,op,id);
     var compatible=Model.All.Where(x=>x.Location==n.Location && x.Group.SubscriptionId==n.Group.SubscriptionId);
 }
+@if(Inventory.Operator){<p><a href="/network-watcher">Network Watcher · Application security groups · Route tables · Bastion</a></p>}
 <form method="post" class="net-details" action="@Model.TabUrl(section,editor)" asp-antiforgery="true">
     <input type="hidden" name="Input.Version" value="@input.Version" />
     @if(editor!="Associate"){<input type="hidden" name="Input.Child" value="@input.Child" />}

@@ -19,6 +19,23 @@ public sealed class ServiceModel(AzureScope.Web.Portal.PortalInventory inventory
         var service = ServiceCatalog.Find(id);
         if (service is null)
             return NotFound();
+        if (inventory.Operator && id is ("policy" or "management-groups" or "cost-management" or "advisor"))
+            return Redirect("/Governance?section=" + (id switch
+            {
+                "policy" => "Policy",
+                "management-groups" => "Management%20groups",
+                "advisor" => "Advisor",
+                _ => "Cost%20analysis"
+            }));
+        if (inventory.Operator && id is ("network-watcher" or "route-tables" or "bastion"))
+            return Redirect(id switch
+            {
+                "bastion" => "/network-watcher#host",
+                "route-tables" => "/network-watcher#routes",
+                _ => "/network-watcher"
+            });
+        if (inventory.Operator && id is ("load-balancers" or "dns-zones" or "private-dns-zones" or "private-endpoints"))
+            return Redirect("/network-watcher#" + id);
         Service = service;
         if (ComputeResource.Supported(id) || id is "all-resources" or "virtual-networks" or "network-security-groups")
         {

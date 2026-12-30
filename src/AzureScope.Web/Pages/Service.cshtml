@@ -3,6 +3,9 @@
 @{
     ViewData["Title"] = Model.Service.Name;
 }
+@if(Model.Service.Id=="network-security-groups"){
+    <a href="/network-watcher#security">Application security groups · Training Operator</a>
+}
 <h1 class="icon-title"><svg aria-hidden="true"><use href="/icons/portal.svg#@Model.Service.Symbol"/></svg>@Model.Service.Name</h1>
 @if (Model.Service.Status != AzureScope.Web.Portal.Availability.Available)
 {

@@ -84,14 +84,22 @@ public partial class Program
         {
             var database = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             if (File.Exists(dbPath) && !builder.Configuration.GetValue<bool>("Storage:AllowExistingUpgrade") &&
-                database.Database.GetPendingMigrations().Any(x => x is "20261228000100_StorageHistory" or "20261229000100_StorageContinuity" or "20261230000100_StorageRecovery"))
-                throw new InvalidOperationException("Validate StorageHistory, StorageContinuity and StorageRecovery on a disposable copy before enabling Storage:AllowExistingUpgrade for this database.");
+                database.Database.GetPendingMigrations().Any(x => x is "20261228000100_StorageHistory" or "20261229000100_StorageContinuity" or "20261230000100_StorageRecovery" or "20261231000100_StorageCopies" or "20270101000100_StorageIntervals"))
+                throw new InvalidOperationException("Validate StorageHistory, StorageContinuity, StorageRecovery, StorageCopies and StorageIntervals on a disposable copy before enabling Storage:AllowExistingUpgrade for this database.");
             DatabaseInitializer.Initialize(database);
         }
 
         // Keep error responses independent of the database-backed portal layout.
         app.UseExceptionHandler(handler => handler.Run(async context =>
         {
+            if (context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error
+                is AzureScope.Core.Networking.NetworkError denied)
+            {
+                context.Response.StatusCode = 409;
+                context.Response.ContentType = "text/plain; charset=utf-8";
+                await context.Response.WriteAsync(denied.Message);
+                return;
+            }
             context.Response.StatusCode = StatusCodes.Status500InternalServerError;
             context.Response.ContentType = "text/html; charset=utf-8";
             await context.Response.WriteAsync("""

@@ -1,0 +1,273 @@
+@page
+@model GovernanceModel
+@using AzureScope.Core.Management
+@{
+    ViewData["Title"] = Model.Area;
+    if (Model.Identity) { Layout = "/Pages/Entra/_EntraLayout.cshtml"; }
+    var state = Model.State;
+    var focus = Guid.TryParse(Request.Query["focus"], out var selected) ? selected : Guid.Empty;
+    var pages = Model.Identity ? new[] { "Licenses", "Password reset" } : GovernanceModel.Sections;
+    var security = Model.People.Values.Where(x => x.Type == "Group");
+    var subscriptions = Model.Subs.ToDictionary(x => x.Id,x => x.Name);
+    var targets = Model.Items.ToDictionary(x => x.Id,x => Model.Label(x.Id));
+}
+<h1>@Model.Area</h1>
+<div class="split blade">
+<nav aria-label="Service navigation" class="side-list">
+
+@foreach (var title in pages)
+{
+    <a asp-page="/Governance" asp-route-section="@title" asp-route-focus="@focus" aria-current="@(Model.Area == title ? "page" : null)">@title</a>
+}
+</nav>
+<section>
+@if (Model.Feedback != null) { <p role="status">@Model.Feedback</p> }
+@if (Model.Area == "Licenses")
+{
+    <h2>Billing | Licenses</h2>
+    <p>After a membership change, review effective seats. Remove a conflicting assignment or reduce group membership to resolve over-allocation.</p>
+    <p>Training Operator · Licenses enable product features. Directory roles govern directory actions and Azure roles govern resource access.</p>
+    <p>Guided Microsoft 365 admin center exercise · Synthetic seats and conflicting plans. Only direct group members consume seats.</p>
+    <table><thead><tr><th>Product</th><th>Assigned</th><th>Available</th></tr></thead><tbody>
+    @foreach (var product in GovernanceModel.Products)
+    {
+        <tr><td>@product</td><td>@Model.Seats(product)</td><td>@(Model.Seats(product)>2 ? "Over capacity" : (2-Model.Seats(product)).ToString())</td></tr>
+    }
+    </tbody></table>
+    <h2>Assign licenses</h2>
+    <form method="post" asp-page="/Governance" asp-route-section="@Model.Area">
+        <input type="hidden" name="revision" value="@Model.Revision"/>
+        <label>Users and groups <select name="target">@foreach(var person in Model.People.Values){<option value="@person.Id">@person.Name · @person.Type</option>}</select></label>
+        <label>Licenses <select name="value">@foreach(var product in GovernanceModel.Products){<option>@product</option>}</select></label>
+        <button name="command" value="Assign">Assign</button>
+    </form>
+    @foreach (var source in state.Licenses)
+    {
+        <form method="post" asp-page="/Governance" asp-route-section="@Model.Area">
+        <input type="hidden" name="revision" value="@Model.Revision"/>
+            <input type="hidden" name="target" value="@source.Key"/>
+            @Model.Label(source.Key) · @source.Value
+            <button name="command" value="Remove">Unassign</button>
+        </form>
+    }
+    <h2>Effective licenses</h2>
+    <table><thead><tr><th>User</th><th>Product · Assignment paths</th></tr></thead><tbody>
+    @foreach (var user in Model.DirectoryView.Users.Values)
+    {
+        <tr><td>@user.DisplayName</td><td>@string.Join(", ", Model.Sources(user.Id).Select(x => state.Licenses[x]+" · "+(x == user.Id ? "Direct" : Model.Label(x))))</td></tr>
+    }
+    </tbody></table>
+}
+else if (Model.Area == "Password reset")
+{
+    <h2>Password reset | Properties</h2>
+    <form method="post" asp-page="/Governance" asp-route-section="@Model.Area">
+        <input type="hidden" name="revision" value="@Model.Revision"/>
+        <label>Self service password reset enabled
+            <select name="name">@foreach(var choice in new[] { "None","Selected","All" }){<option selected="@(choice==state.Reset)">@choice</option>}</select>
+        </label>
+        <label>Select group <select name="target"><option value="@Guid.Empty">None</option>
+            @foreach(var group in security){<option value="@group.Id" selected="@(state.Selected==group.Id)">@group.Name</option>}
+        </select></label>
+        <h2>Authentication methods</h2>
+        <label>Number of methods required to reset <select name="count"><option>1</option><option selected="@(state.Required==2)">2</option></select></label>
+        <fieldset><legend>Methods available to users</legend>
+        @foreach(var method in GovernanceModel.Methods){<label><input type="checkbox" name="methods" value="@method" checked="@state.Methods.Contains(method)"/>@method</label>}
+        </fieldset>
+        <h2>Registration</h2>
+        <label><input type="checkbox" name="register" value="true" checked="@state.Register"/>Require users to register when signing in</label>
+        <button name="command" value="Save">Save</button>
+    </form>
+    <h2>Registration details · Simulation</h2>
+    <p>Choose synthetic method names only. Eligibility assumes an enabled member with an effective training license.</p>
+    <form method="post" asp-page="/Governance" asp-route-section="@Model.Area">
+        <input type="hidden" name="revision" value="@Model.Revision"/>
+        <select name="target" aria-label="User">@foreach(var user in Model.DirectoryView.Users.Values){<option value="@user.Id">@user.DisplayName</option>}</select>
+        @foreach(var method in state.Methods){<label><input type="checkbox" name="methods" value="@method"/>@method</label>}
+        <button name="command" value="Register">Update registration and evaluate</button>
+    </form>
+    @foreach(var user in Model.DirectoryView.Users.Values)
+    {
+        <p>@user.DisplayName · @string.Join(", ",state.Registered.GetValueOrDefault(user.Id,Array.Empty<string>())) · @Model.Eligibility(user.Id)</p>
+    }
+}
+else if (Model.Area == "Management groups")
+{
+    <p>Training Operator · Review inherited privileges before moving subscriptions or assigning roles.</p>
+    <h2>Overview</h2>
+    <a href="#add-group">＋ Add management group</a> <a href="/Governance">Refresh</a>
+    <table><thead><tr><th>Management group</th><th>ID</th><th>Parent management group</th><th>Role assignments</th></tr></thead><tbody>
+    @foreach(var node in Model.Tree.Concat(subscriptions))
+    {
+        <tr><td>@node.Value</td><td>@node.Key</td><td>@(node.Key==Model.Root ? "—" : Model.Label(state.Parents.GetValueOrDefault(node.Key,Model.Root)))</td>
+        <td>@foreach(var g in state.Grants.Where(g => g.Scope==node.Key || state.Ancestors(node.Key,Model.Root).Contains(g.Scope)))
+        {
+            <div>@Model.Label(g.Principal) · @Model.Roles.GetValueOrDefault(g.Role) · @(node.Key==g.Scope ? "Direct" : "Inherited from "+Model.Label(g.Scope))</div>
+        }
+        @if(subscriptions.ContainsKey(node.Key)){<a href="/subscriptions/@node.Key?section=iam">Access control (IAM)</a>}
+        </td></tr>
+    }
+    </tbody></table>
+    <form method="post" asp-page="/Governance" asp-route-section="@Model.Area">
+        <input type="hidden" name="revision" value="@Model.Revision"/>
+        <label id="add-group">Parent management group <select name="scope">@foreach(var entry in Model.Tree){<option value="@entry.Key" selected="@(entry.Key==focus)">@entry.Value</option>}</select></label>
+        <label>Management group display name <input name="name" required maxlength="128"/></label>
+        <button name="command" value="Create">Create</button>
+    </form>
+    <form method="post" asp-page="/Governance" asp-route-section="@Model.Area">
+        <input type="hidden" name="revision" value="@Model.Revision"/>
+        <label>Subscription or management group <select name="scope">@foreach(var node in Model.Tree.Concat(subscriptions).Where(x => x.Key != Model.Root)){<option value="@node.Key">@node.Value</option>}</select></label>
+        <label>New parent <select name="target">@foreach(var entry in Model.Tree){<option value="@entry.Key" selected="@(entry.Key==focus)">@entry.Value</option>}</select></label>
+        <label><input type="checkbox" name="confirm" value="true"/>Review inherited access changes</label>
+        <button name="command" value="Move">Move</button>
+        <button name="command" value="Delete">Delete empty management group</button>
+    </form>
+    <h2>Access control (IAM)</h2>
+    <form method="post" asp-page="/Governance" asp-route-section="@Model.Area">
+        <input type="hidden" name="revision" value="@Model.Revision"/>
+        <label>Scope <select name="scope">@foreach(var entry in Model.Tree){<option value="@entry.Key" selected="@(entry.Key==focus)">@entry.Value</option>}</select></label>
+        <label>Role <select name="role">@foreach(var role in Model.Roles.OrderBy(x => x.Value)){<option value="@role.Key">@role.Value</option>}</select></label>
+        <label>Member <select name="target">@foreach(var member in Model.People.Values){<option value="@member.Id">@member.Name · @member.Type</option>}</select></label>
+        <label><input name="confirm" type="checkbox" value="true" required/>Confirm delegation to all descendants</label>
+        <button name="command" value="Assign">Review + assign</button>
+    </form>
+    @foreach(var grant in state.Grants)
+    {
+        <form method="post" asp-page="/Governance" asp-route-section="@Model.Area">
+        <input type="hidden" name="revision" value="@Model.Revision"/>
+            <input type="hidden" name="scope" value="@grant.Scope"/><input type="hidden" name="target" value="@grant.Principal"/>
+            <input type="hidden" name="role" value="@grant.Role"/>
+            @Model.Label(grant.Scope) · @Model.Label(grant.Principal) · @Model.Roles.GetValueOrDefault(grant.Role)
+            <button name="command" value="Revoke">Remove</button>
+        </form>
+    }
+}
+else if (Model.Area is "Policy" or "Locks")
+{
+    var policy = Model.Area=="Policy";
+    var options = policy ? Model.Scopes : targets;
+    <h2>@(policy ? "Assignments" : "Add lock")</h2>
+    @if(policy)
+    {
+        <p>Allowed locations, allowed resource types and Require tag deny writes. Audit tag and the Environment + location initiative report only. Inherit tag uses explicit remediation.</p>
+        <p>Locations · @string.Join(", ",Model.Resources.Select(x => x.Location).Distinct())</p>
+        <p>Resource types · @string.Join(", ",Model.Resources.Select(x => x.Type).Distinct())</p>
+    }
+    <form method="post" asp-page="/Governance" asp-route-section="@Model.Area">
+        <input type="hidden" name="revision" value="@Model.Revision"/>
+        <label>Scope <select name="scope">@foreach(var entry in options){<option value="@entry.Key" selected="@(entry.Key==focus)">@entry.Value</option>}</select></label>
+        @if(policy)
+        {
+            <label>Exclusions <select name="exclude"><option value="">None</option>@foreach(var entry in targets){<option value="@entry.Key">@entry.Value</option>}</select></label>
+            <label>Policy definition <select name="name">@foreach(var definition in GovernanceModel.Policies){<option>@definition</option>}</select></label>
+            <label>Parameter · location, type or tag name <input name="value" required/></label>
+            <button name="command" value="Assign">Assign policy</button>
+        }
+        else
+        {
+            <label>Lock name <input name="value" required/></label>
+            <label>Lock type <select name="name"><option value="CanNotDelete">Delete</option><option value="ReadOnly">Read-only</option></select></label>
+            <label>Notes <input name="notes" maxlength="256"/></label>
+            <button name="command" value="Add">OK</button> <a href="/Governance?section=Locks">Cancel</a>
+        }
+    </form>
+    @foreach(var rule in state.Controls.Where(r => GovernanceModel.Policies.Contains(r.Kind)==policy))
+    {
+        <form method="post" asp-page="/Governance" asp-route-section="@Model.Area">
+        <input type="hidden" name="revision" value="@Model.Revision"/>
+            <input type="hidden" name="scope" value="@rule.Scope"/><input type="hidden" name="name" value="@rule.Kind"/>
+            <input type="hidden" name="value" value="@rule.Parameter"/><input type="hidden" name="exclude" value="@rule.Exclusion"/>
+            @Model.Label(rule.Scope) · @rule.Kind · @rule.Parameter
+            <input type="hidden" name="notes" value="@rule.Notes"/> @rule.Notes
+            @if(rule.Exclusion is Guid excluded){<span>Excluded · @Model.Label(excluded)</span>}
+            <button name="command" value="Remove">Delete</button>
+            @if(rule.Kind=="Inherit tag"){<button name="command" value="Remediate">Create remediation task</button>}
+        </form>
+    }
+    <h2>@(policy ? "Compliance" : "Effective locks")</h2>
+    <a href="@(Request.Path.ToString() + Request.QueryString.ToString())">Refresh</a>
+    <table><thead><tr><th>Resource</th><th>Assignment</th><th>Origin</th><th>State</th></tr></thead><tbody>
+    @foreach(var asset in Model.Items)
+    {
+        foreach(var rule in state.Controls.Where(r => GovernanceModel.Policies.Contains(r.Kind)==policy && (policy ? state.Evaluates(r,asset,Model.Root) : state.Applies(r,asset,Model.Root))))
+        {
+            <tr><td>@Model.Label(asset.Id)</td><td>@rule.Kind · @rule.Parameter</td>
+            <td>@(asset.Id==rule.Scope ? "Direct" : "Inherited from "+Model.Label(rule.Scope))</td>
+            <td>@(policy ? GovernanceState.Compliant(rule,asset,Model.ParentTag(asset,rule.Parameter)) ? "Compliant" : "Non-compliant" : rule.Kind)</td></tr>
+        }
+    }
+    </tbody></table>
+}
+else if (Model.Area == "Tags")
+{
+    <form method="post" asp-page="/Governance" asp-route-section="@Model.Area">
+        <input type="hidden" name="revision" value="@Model.Revision"/>
+        <label>Resource <select name="scope">@foreach(var entry in targets){<option value="@entry.Key" selected="@(entry.Key==focus)">@entry.Value</option>}</select></label>
+        <label>Name <input name="name" required/></label><label>Value <input name="value"/></label>
+        <button name="command" value="Save">Apply</button><button name="command" value="Delete">Remove</button>
+    </form>
+    <form method="get"><input type="hidden" name="section" value="Tags"/><label>Filter items <input name="filter" value="@(Request.Query["filter"].ToString())"/></label><button>Apply</button></form>
+    <table><thead><tr><th>Scope</th><th>Tags</th><th>Source</th></tr></thead><tbody>
+    @foreach(var asset in Model.Items.Where(x => x.Tags.Any(t => $"{t.Name}={t.Value}".Contains(Request.Query["filter"].ToString(),StringComparison.OrdinalIgnoreCase))))
+    {
+        <tr><td>@Model.Label(asset.Id)</td><td>@string.Join(", ",asset.Tags.Select(t => t.Name+"="+t.Value))</td><td>
+            @foreach(var tag in asset.Tags)
+            {
+                <div>@tag.Name · @(state.AppliedTags.GetValueOrDefault(asset.Id)?.GetValueOrDefault(tag.Name)==tag.Value && tag.Value!=null ? "Policy" : "Explicit")</div>
+            }
+        </td></tr>
+    }
+    </tbody></table>
+}
+else if (Model.Area=="Cost analysis")
+{
+    var dimension = Request.Query["dimension"].ToString();
+    var key = Request.Query["key"].ToString();
+    <p>Synthetic monthly estimates in USD</p>
+    <form method="get"><input type="hidden" name="section" value="Cost analysis"/>
+        <label>Group by <select name="dimension">@foreach(var field in new[]{"Subscription","Resource group","Service","Tag"}){<option selected="@(dimension==field)">@field</option>}</select></label>
+        <label>Tag name <input name="key" value="@key"/></label><button>Apply</button>
+    </form>
+    <table><thead><tr><th>Group</th><th>Cost (USD)</th></tr></thead><tbody>
+    @foreach(var bucket in Model.Resources.GroupBy(x => dimension switch { "Resource group" => Model.Label(x.Group!.Value), "Service" => x.Type, "Tag" => x.Tag(key) ?? "Untagged", _ => Model.Label(x.Subscription) }))
+    {
+        <tr><td>@bucket.Key</td><td>@bucket.Sum(x => x.Cost)</td></tr>
+    }
+    </tbody></table>
+}
+else if (Model.Area=="Budgets")
+{
+    <form method="post" asp-page="/Governance" asp-route-section="@Model.Area">
+        <input type="hidden" name="revision" value="@Model.Revision"/>
+        <label>Scope <select name="scope">@foreach(var entry in subscriptions){<option value="@entry.Key" selected="@(entry.Key==focus)">@entry.Value</option>}</select></label>
+        <label>Reset period <select name="months"><option value="1">Monthly</option><option value="3">Quarterly</option><option value="12">Annually</option></select></label>
+        <label>Amount (USD) <input type="number" step="0.01" name="amount" required min="0.01"/></label>
+        <h2>Set alerts</h2>
+        <label>Actual % <input type="number" name="actual" value="80"/></label>
+        <label>Forecasted % <input type="number" name="forecast" value="100"/></label>
+        <label>Alert recipients <select name="value"><option>ops@example.invalid</option><option>finance@example.invalid</option></select></label>
+        <button name="command" value="Create">Create or replace budget</button>
+    </form>
+    @foreach(var pair in state.Budgets)
+    {
+        var budget = pair.Value;
+        <form method="post" asp-page="/Governance" asp-route-section="@Model.Area">
+        <input type="hidden" name="revision" value="@Model.Revision"/><input type="hidden" name="scope" value="@pair.Key"/>
+            @Model.Label(pair.Key) · @budget.Amount USD / @budget.Months month(s) · Actual @budget.Actual% · Forecast @budget.Forecast% · @budget.Recipient
+            <button name="command" value="Evaluate">Evaluate simulated alerts</button> <button name="command" value="Delete">Delete</button>
+        </form>
+    }
+    <p>Alerts are local. Resources keep running.</p>
+}
+else
+{
+    <h2>Overview</h2>
+    <h3>Cost recommendations</h3>
+    <p>Simulated review of resource configuration</p>
+    @foreach(var resource in Model.Resources)
+    {
+        <p>@Model.Label(resource.Id) · @(resource.Tag("CostCenter")==null ? "Cost · Add a CostCenter tag for allocation." : "Cost allocation tag present.")</p>
+    }
+}
+</section>
+</div>

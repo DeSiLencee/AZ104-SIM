@@ -4,8 +4,6 @@ using AzureScope.Infrastructure;
 using AzureScope.Simulation.Iam;
 using AzureScope.Simulation.Compute;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Xunit;
 
 namespace AzureScope.Tests;
@@ -183,10 +181,11 @@ public sealed partial class GroupTests
     [Fact]
     public async Task RoleMigrationPreservesPriorGrantsAndTenantBoundary()
     {
+        await PrepareHistoricalDatabase("20261223000100_RoleAssignments");
         var s=await SubscriptionScope();
         var user=await users.Save(Person());
         await Grant(s,user.Id);
-        await db.GetService<IMigrator>().MigrateAsync("20261223000100_RoleAssignments");
+        await SeedHistoricalDatabase();
         DatabaseInitializer.Initialize(db);
         Assert.Equal(Reader,Assert.Single(await Iam.Direct(s)).RoleId);
         var definition=await Save(s,Draft(s,"New","*"));

@@ -75,6 +75,13 @@ public sealed class PortalTests : IClassFixture<PortalHost>
     [InlineData("network-interfaces", "/compute/create/network-interfaces")]
     [InlineData("public-ip-addresses", "/compute/create/public-ip-addresses")]
     [InlineData("disks", "/compute/create/disks")]
+    [InlineData("scale-sets", "/compute/create/scale-sets")]
+    [InlineData("container-registries", "/compute/create/container-registries")]
+    [InlineData("container-instances", "/compute/create/container-instances")]
+    [InlineData("container-apps", "/compute/create/container-apps")]
+    [InlineData("app-service-plans", "/compute/create/app-service-plans")]
+    [InlineData("app-services", "/compute/create/app-services")]
+    [InlineData("snapshots", "/compute/create/snapshots")]
     [InlineData("availability-sets", "/compute/create/availability-sets")]
     public async Task ImplementedServiceRendersResourceListAndCreateLink(string id, string create)
     {
@@ -89,7 +96,7 @@ public sealed class PortalTests : IClassFixture<PortalHost>
     [Fact]
     public void CatalogHasUniqueIdsAndConsistentLinks()
     {
-        Assert.Equal(43, ServiceCatalog.All.Count);
+        Assert.Equal(46, ServiceCatalog.All.Count);
         Assert.Equal(ServiceCatalog.All.Count, ServiceCatalog.All.Select(s => s.Id).Distinct().Count());
         Assert.All(ServiceCatalog.HomeServices, id => Assert.NotNull(ServiceCatalog.Find(id)));
         Assert.All(ServiceCatalog.All, service =>
@@ -97,7 +104,7 @@ public sealed class PortalTests : IClassFixture<PortalHost>
             Assert.NotEmpty(service.Aliases);
             Assert.Contains(service.Icon, new[] { "grid", "identity", "compute", "storage", "network", "monitor", "plus", "shield", "help" });
             Assert.StartsWith("https://learn.microsoft.com/", service.Documentation);
-            Assert.Equal(service.Id is "entra" or "subscriptions" or "resource-groups" or "all-resources" or "virtual-networks" or "network-security-groups" or "virtual-machines" or "disks" or "public-ip-addresses" or "network-interfaces" or "availability-sets" or "storage-accounts",
+            Assert.Equal(service.Id is "management-groups" or "policy" or "advisor" or "cost-management" or "entra" or "subscriptions" or "resource-groups" or "all-resources" or "virtual-networks" or "network-security-groups" or "virtual-machines" or "disks" or "public-ip-addresses" or "network-interfaces" or "availability-sets" or "scale-sets" or "snapshots" or "container-registries" or "container-instances" or "container-apps" or "app-service-plans" or "app-services" or "storage-accounts",
                 service.Status == Availability.Available);
         });
     }
@@ -132,13 +139,42 @@ public sealed class PortalTests : IClassFixture<PortalHost>
     public async Task AllServicesLinksToEveryRegisteredDestination()
     {
         var html = await _client.GetStringAsync("/all-services");
+        using var direct = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+        {
+            BaseAddress = _client.BaseAddress
+        };
         foreach (var service in ServiceCatalog.All)
         {
             Assert.Contains(service.Route, html);
+            // Training Operator has access to shared exercises for these planned services.
+            var exercise = service.Id switch
+            {
+                "load-balancers" => (Target: "/network-watcher#load-balancers", Control: "Create load balancer"),
+                "dns-zones" => (Target: "/network-watcher#dns-zones", Control: "Create DNS zone"),
+                "private-dns-zones" => (Target: "/network-watcher#private-dns-zones", Control: "Virtual network links"),
+                "private-endpoints" => (Target: "/network-watcher#private-endpoints", Control: "Create private endpoint"),
+                "route-tables" => (Target: "/network-watcher#routes", Control: "Propagate gateway routes"),
+                "bastion" => (Target: "/network-watcher#host", Control: "Connect · simulation"),
+                "network-watcher" => (Target: "/network-watcher", Control: "IP flow verify"),
+                _ => default
+            };
+            if (exercise.Target != null)
+            {
+                using var response = await direct.GetAsync(service.Route);
+                Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+                Assert.Equal(exercise.Target, response.Headers.Location?.OriginalString);
+                var page = await _client.GetStringAsync(service.Route);
+                Assert.Contains("<h1>Network Watcher</h1>", page);
+                Assert.Contains(exercise.Control, page);
+                continue;
+            }
             var landing = await _client.GetStringAsync(service.Route);
             Assert.Contains(service.Status switch
             {
                 Availability.Unsupported => "not supported by the simulator",
+                Availability.Available when service.Id is "management-groups" or "policy" or "advisor" or "cost-management"
+                    => service.Id switch { "management-groups" => "<h1>Management groups</h1>", "policy" => "<h1>Policy</h1>",
+                        "advisor" => "<h1>Advisor</h1>", _ => "<h1>Cost analysis</h1>" },
                 Availability.Available when service.Id == "entra" => "Microsoft Entra admin center",
                 Availability.Available => "Filter items",
                 _ => "simulation is not available yet"

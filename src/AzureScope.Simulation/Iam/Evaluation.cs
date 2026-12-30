@@ -136,7 +136,28 @@ public sealed partial class IamService
                     var role=roles.GetValueOrDefault(row.RoleId);
                     results.Add(new(row,scope,path[0]){Role=role?.Available(scope.ArmId)==true?role:null});
                 }
+        var state = await assignments.Governance(path[0].Subscription.TenantId);
+        results.AddRange(InheritedRoles(state,path[0],roles));
         return results;
+    }
+
+    internal static IEnumerable<Origin> InheritedRoles(GovernanceState state, AssignmentScope target,
+        IReadOnlyDictionary<Guid,RoleDefinition> roles)
+    {
+        var sub = target.Subscription;
+        foreach (var id in state.Ancestors(sub.Id,sub.TenantId))
+        {
+            var arm = "/providers/Microsoft.Management/managementGroups/" + id;
+            var source = new AssignmentScope(id,sub,null,state.Names.GetValueOrDefault(id,"Tenant Root Group"),
+                "Management group",arm,"/Governance?section=Management%20groups","ManagementGroup");
+            foreach (var grant in state.Grants.Where(g => g.Scope == id))
+            {
+                if (roles.GetValueOrDefault(grant.Role) is not { Custom:false } role) continue;
+                var row = new RoleAssignment { Id=grant.Id, TenantId=sub.TenantId, SubscriptionId=sub.Id, Scope=arm,
+                    ScopeType=source.Type, PrincipalId=grant.Principal, PrincipalType=grant.Type, RoleId=role.Id };
+                yield return new Origin(row,source,target) { Role=role };
+            }
+        }
     }
     public async Task<Access> Check(Guid id,Guid principal)
     {

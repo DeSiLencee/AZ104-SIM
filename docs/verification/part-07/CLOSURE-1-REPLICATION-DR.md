@@ -56,3 +56,8 @@ Next implementation step is to add stable collection identity recovery for unsyn
 ## Closure 1.1 · recovery
 
 Supersedes the old membership blocker and the full-refresh-only observation. Source now includes preflight, generation-aware promotion, detached payload retention, history and operator copy. HF1 baseline 390/390. Owner execution pending. See [Closure 1.1 recovery](CLOSURE-1-1-RECOVERY.md).
+
+
+## Closure 1 final · partial checkpoint
+
+Owner-confirmed HF1 baseline 400/400 in both Debug and Release. The new SMB directory copy, legacy exclusions, regional savepoint and three tests await execution. F1 and F2 are partial. F3–F7 remain open. [Remaining work and exact owner commands](CLOSURE-1-FINAL.md).

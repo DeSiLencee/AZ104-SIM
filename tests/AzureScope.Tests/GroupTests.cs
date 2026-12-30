@@ -19,8 +19,9 @@ public sealed partial class GroupTests : IDisposable
     readonly AppDbContext db;
     readonly DirectoryService users;
     readonly GroupService groups;
-    AppDbContext Open() => new(new DbContextOptionsBuilder<AppDbContext>()
-        .UseSqlite($"Data Source={root.FullName}/test.db;Pooling=False;Foreign Keys=True").Options);
+    string databaseFile = "test.db";
+    AppDbContext Open(string? file = null) => new(new DbContextOptionsBuilder<AppDbContext>()
+        .UseSqlite($"Data Source={root.FullName}/{file ?? databaseFile};Pooling=False;Foreign Keys=True").Options);
     public GroupTests()
     {
         db=Open();

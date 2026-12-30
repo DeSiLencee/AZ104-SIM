@@ -21,6 +21,55 @@ public sealed class ManagementTests : IDisposable
         return new(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection.ToString()).Options);
     }
 
+    [Fact]
+    public async Task InheritedDeleteLockAndPolicyRejectGroupWritesBeforePersistence()
+    {
+        {
+            var root = Guid.NewGuid();
+            var exampleSubscription = Guid.NewGuid();
+            var exampleGroup = Guid.NewGuid();
+            var child = new Asset(Guid.NewGuid(),exampleSubscription,exampleGroup,"child","Virtual machine","eastus",[]);
+            var exampleState = new GovernanceState();
+            var policy = new Control(exampleSubscription,"Require tag","Environment",exampleGroup);
+            exampleState.Controls.Add(policy);
+            exampleState.Guard(child,root,false);
+            Assert.False(GovernanceState.Compliant(policy,child,null));
+            exampleState.Controls.Add(new(exampleSubscription,"ReadOnly","Freeze"));
+            Assert.Throws<AzureScope.Core.Networking.NetworkError>(() => exampleState.Guard(child,root,false));
+        }
+        await using var db = Open();
+        DatabaseInitializer.Initialize(db);
+        var subscription = await db.Subscriptions.FirstAsync();
+        var group = new ResourceGroup { SubscriptionId=subscription.Id, Name="rg-policy", NameKey="RG-POLICY", Location="eastus" };
+        db.Add(group);
+        await db.SaveChangesAsync();
+        var state = new GovernanceState();
+        state.Controls.Add(new(subscription.Id,"CanNotDelete","Preserve"));
+        state.Controls.Add(new(subscription.Id,"Require tag","CostCenter"));
+        var document = new GovernanceDocument { Id=subscription.TenantId,Payload=System.Text.Json.JsonSerializer.Serialize(state) };
+        db.Add(document);
+        await db.SaveChangesAsync();
+        db.Remove(group);
+        await Assert.ThrowsAsync<AzureScope.Core.Networking.NetworkError>(() => db.SaveChangesAsync());
+        db.ChangeTracker.Clear();
+        var persisted = await db.ResourceGroups.SingleAsync(x => x.Id == group.Id);
+        persisted.Version = Guid.NewGuid();
+        await Assert.ThrowsAsync<AzureScope.Core.Networking.NetworkError>(() => db.SaveChangesAsync());
+        db.ChangeTracker.Clear();
+        Assert.Equal(group.Version,(await db.ResourceGroups.SingleAsync(x => x.Id == group.Id)).Version);
+    }
+
+    [Fact]
+    public void BudgetForecastCanTriggerBeforeActual()
+    {
+        var budget = new Budget(100,90,100,"ops@example.invalid",1);
+        var evaluation = GovernanceState.Evaluate(budget,80);
+        Assert.Contains("Actual alert: False",evaluation);
+        Assert.Contains("Forecast alert: True",evaluation);
+        Assert.Contains(budget.Recipient,evaluation);
+
+    }
+
     [Theory]
     [InlineData("a", true)]
     [InlineData("RéSeau_東京(1)-٢", true)]
@@ -87,14 +136,21 @@ public sealed class ManagementTests : IDisposable
         Assert.All(subscriptions, item => Assert.Equal(tenant.Id, item.TenantId));
         Assert.Equal("preserve", await reopened.Database.SqlQueryRaw<string>("SELECT Value FROM LearnerMarker").SingleAsync());
         var migrations=(await reopened.Database.GetAppliedMigrationsAsync()).ToArray();
-        Assert.Equal(14, migrations.Length);
-        Assert.Equal("20261223000200_CustomRoles", migrations[^7]);
-        Assert.Equal("20261225000100_StorageAccounts",migrations[^6]);
-        Assert.Equal("20261226000100_StorageNetworks", migrations[^5]);
-        Assert.Equal("20261227000100_StorageData", migrations[^4]);
-        Assert.Equal("20261228000100_StorageHistory", migrations[^3]);
-        Assert.Equal("20261229000100_StorageContinuity", migrations[^2]);
-        Assert.Equal("20261230000100_StorageRecovery", migrations.Last());
+        Assert.Equal(21, migrations.Length);
+        Assert.Equal("20261223000200_CustomRoles", migrations[^14]);
+        Assert.Equal("20261225000100_StorageAccounts",migrations[^13]);
+        Assert.Equal("20261226000100_StorageNetworks", migrations[^12]);
+        Assert.Equal("20261227000100_StorageData", migrations[^11]);
+        Assert.Equal("20261228000100_StorageHistory", migrations[^10]);
+        Assert.Equal("20261229000100_StorageContinuity", migrations[^9]);
+        Assert.Equal("20261230000100_StorageRecovery", migrations[^8]);
+        Assert.Equal("20261231000100_StorageCopies", migrations[^7]);
+        Assert.Equal("20270101000100_StorageIntervals", migrations[^6]);
+        Assert.Equal("20270102000100_NetworkPractice", migrations[^5]);
+        Assert.Equal("20270102000200_EndpointReservations", migrations[^4]);
+        Assert.Equal("20270103000100_ComputeEssentials", migrations[^3]);
+        Assert.Equal("20270104000100_Hosting", migrations[^2]);
+        Assert.Equal("20270105000100_Governance", migrations.Last());
     }
 
     [Fact]

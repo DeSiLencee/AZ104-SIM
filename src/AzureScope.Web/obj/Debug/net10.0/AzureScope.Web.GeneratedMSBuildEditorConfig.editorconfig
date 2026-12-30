@@ -131,6 +131,10 @@ build_metadata.AdditionalFiles.CssScope =
 build_metadata.AdditionalFiles.TargetPath = UGFnZXMvRXJyb3IuY3NodG1s
 build_metadata.AdditionalFiles.CssScope = 
 
+[/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/Governance.cshtml]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvR292ZXJuYW5jZS5jc2h0bWw=
+build_metadata.AdditionalFiles.CssScope = 
+
 [/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/GroupDetail.cshtml]
 build_metadata.AdditionalFiles.TargetPath = UGFnZXMvR3JvdXBEZXRhaWwuY3NodG1s
 build_metadata.AdditionalFiles.CssScope = 
@@ -145,6 +149,10 @@ build_metadata.AdditionalFiles.CssScope =
 
 [/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/Network.cshtml]
 build_metadata.AdditionalFiles.TargetPath = UGFnZXMvTmV0d29yay5jc2h0bWw=
+build_metadata.AdditionalFiles.CssScope = 
+
+[/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/NetworkWatcher.cshtml]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvTmV0d29ya1dhdGNoZXIuY3NodG1s
 build_metadata.AdditionalFiles.CssScope = 
 
 [/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/ResourceGroupsList.cshtml]
@@ -195,6 +203,30 @@ build_metadata.AdditionalFiles.CssScope =
 build_metadata.AdditionalFiles.TargetPath = UGFnZXMvU2hhcmVkL19Hcm91cFByb3BlcnRpZXMuY3NodG1s
 build_metadata.AdditionalFiles.CssScope = 
 
+[/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/Shared/_Hosting.cshtml]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvU2hhcmVkL19Ib3N0aW5nLmNzaHRtbA==
+build_metadata.AdditionalFiles.CssScope = 
+
+[/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/Shared/_HostingBasics.cshtml]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvU2hhcmVkL19Ib3N0aW5nQmFzaWNzLmNzaHRtbA==
+build_metadata.AdditionalFiles.CssScope = 
+
+[/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/Shared/_HostingImage.cshtml]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvU2hhcmVkL19Ib3N0aW5nSW1hZ2UuY3NodG1s
+build_metadata.AdditionalFiles.CssScope = 
+
+[/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/Shared/_HostingSite.cshtml]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvU2hhcmVkL19Ib3N0aW5nU2l0ZS5jc2h0bWw=
+build_metadata.AdditionalFiles.CssScope = 
+
+[/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/Shared/_HostingSteps.cshtml]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvU2hhcmVkL19Ib3N0aW5nU3RlcHMuY3NodG1s
+build_metadata.AdditionalFiles.CssScope = 
+
+[/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/Shared/_HostingSubnet.cshtml]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvU2hhcmVkL19Ib3N0aW5nU3VibmV0LmNzaHRtbA==
+build_metadata.AdditionalFiles.CssScope = 
+
 [/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/Shared/_Iam.cshtml]
 build_metadata.AdditionalFiles.TargetPath = UGFnZXMvU2hhcmVkL19JYW0uY3NodG1s
 build_metadata.AdditionalFiles.CssScope = 
@@ -231,6 +263,14 @@ build_metadata.AdditionalFiles.CssScope =
 build_metadata.AdditionalFiles.TargetPath = UGFnZXMvU2hhcmVkL19Sb2xlcy5jc2h0bWw=
 build_metadata.AdditionalFiles.CssScope = 
 
+[/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/Shared/_ScaleRules.cshtml]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvU2hhcmVkL19TY2FsZVJ1bGVzLmNzaHRtbA==
+build_metadata.AdditionalFiles.CssScope = 
+
+[/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/Shared/_ScaleSet.cshtml]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvU2hhcmVkL19TY2FsZVNldC5jc2h0bWw=
+build_metadata.AdditionalFiles.CssScope = 
+
 [/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/Shared/_Storage.cshtml]
 build_metadata.AdditionalFiles.TargetPath = UGFnZXMvU2hhcmVkL19TdG9yYWdlLmNzaHRtbA==
 build_metadata.AdditionalFiles.CssScope = 
@@ -245,6 +285,10 @@ build_metadata.AdditionalFiles.CssScope =
 
 [/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/Shared/_StoragePolicies.cshtml]
 build_metadata.AdditionalFiles.TargetPath = UGFnZXMvU2hhcmVkL19TdG9yYWdlUG9saWNpZXMuY3NodG1s
+build_metadata.AdditionalFiles.CssScope = 
+
+[/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/Shared/_StoragePractice.cshtml]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvU2hhcmVkL19TdG9yYWdlUHJhY3RpY2UuY3NodG1s
 build_metadata.AdditionalFiles.CssScope = 
 
 [/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/Shared/_StorageSecurity.cshtml]
@@ -277,6 +321,10 @@ build_metadata.AdditionalFiles.CssScope =
 
 [/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/StoragePolicies.cshtml]
 build_metadata.AdditionalFiles.TargetPath = UGFnZXMvU3RvcmFnZVBvbGljaWVzLmNzaHRtbA==
+build_metadata.AdditionalFiles.CssScope = 
+
+[/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/StoragePractice.cshtml]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXMvU3RvcmFnZVByYWN0aWNlLmNzaHRtbA==
 build_metadata.AdditionalFiles.CssScope = 
 
 [/Users/silence/Projects/AzureScope/src/AzureScope.Web/Pages/SubscriptionDetail.cshtml]

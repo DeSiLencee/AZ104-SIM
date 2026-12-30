@@ -4,8 +4,6 @@ using AzureScope.Simulation.Iam;
 using AzureScope.Simulation.Management;
 using AzureScope.Simulation.Networking;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Xunit;
 using Roles = AzureScope.Simulation.Iam.Catalog;
 
@@ -124,9 +122,10 @@ public sealed partial class GroupTests
     [Fact]
     public async Task DirectoryDataSurvivesIamMigration()
     {
+        await PrepareHistoricalDatabase("20261222000300_DirectoryGroups");
         var u=await users.Save(Person());
         var g=await Create(new(){Name="Keep",Members=[u.Id]});
-        await db.GetService<IMigrator>().MigrateAsync("20261222000300_DirectoryGroups");
+        await SeedHistoricalDatabase();
         await using var upgraded=Open();
         DatabaseInitializer.Initialize(upgraded);
         Assert.Empty(await upgraded.Set<RoleAssignment>().ToListAsync());

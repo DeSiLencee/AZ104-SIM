@@ -2,6 +2,9 @@ using AzureScope.Core.Networking;
 using AzureScope.Infrastructure;
 using AzureScope.Simulation.Networking;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
+using Xunit;
 
 namespace AzureScope.Tests;
 
@@ -59,5 +62,63 @@ internal static class HistoricalSchemaFixtures
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         return net;
+    }
+}
+
+public sealed partial class GroupTests
+{
+    const string HistoricalFile = "historical.db";
+
+    // Current services need the current model to generate linked, authenticated
+    // seed data. Only the separate historical file undergoes the upgrade.
+    async Task PrepareHistoricalDatabase(string target)
+    {
+        await using var historical = Open(HistoricalFile);
+        await historical.Database.MigrateAsync(target);
+        Assert.Equal(target, (await historical.Database.GetAppliedMigrationsAsync()).Last());
+    }
+
+    async Task SeedHistoricalDatabase()
+    {
+        await using var historical = Open(HistoricalFile);
+        var database = historical.Database;
+        await database.OpenConnectionAsync();
+        var seedPath = db.Database.GetDbConnection().DataSource;
+        await database.ExecuteSqlInterpolatedAsync($"ATTACH DATABASE {seedPath} AS seed");
+        await using (var transaction = await database.BeginTransactionAsync())
+        {
+            await database.ExecuteSqlRawAsync("PRAGMA defer_foreign_keys = ON");
+            // Insert entries before collections so the history trigger does not
+            // generate a second journal alongside the original StorageChanges.
+            var tables = await database.SqlQueryRaw<string>("""
+                SELECT name AS Value FROM main.sqlite_master
+                WHERE type = 'table' AND name NOT GLOB 'sqlite_*'
+                  AND name NOT IN ('__EFMigrationsHistory', '__EFMigrationsLock')
+                ORDER BY name = 'StorageCollections', name
+                """).ToListAsync();
+            var sql = historical.GetService<ISqlGenerationHelper>();
+            foreach (var table in tables)
+            {
+                // Require every historical column. Newer fields such as ResourceKind
+                // and Digest must be introduced by their own forward migrations.
+                var columns = await database.SqlQuery<string>($"""
+                    SELECT name AS Value FROM pragma_table_info({table}, 'main') ORDER BY cid
+                    """).ToListAsync();
+                Assert.NotEmpty(columns);
+                var names = string.Join(", ", columns.Select(name => sql.DelimitIdentifier(name)));
+                var values = string.Join(", ", columns.Select(name => "s." + sql.DelimitIdentifier(name)));
+                var identifier = sql.DelimitIdentifier(table);
+                var insert = $"INSERT INTO main.{identifier} ({names}) SELECT {values} FROM seed.{identifier} AS s";
+                await database.ExecuteSqlRawAsync(insert);
+            }
+            Assert.Empty(await database.SqlQueryRaw<string>(
+                """SELECT "table" AS Value FROM pragma_foreign_key_check""").ToListAsync());
+            await transaction.CommitAsync();
+        }
+
+        // Reopens and services bound to the original context must see the same upgrade.
+        db.ChangeTracker.Clear();
+        db.Database.SetConnectionString(database.GetConnectionString());
+        databaseFile = HistoricalFile;
     }
 }

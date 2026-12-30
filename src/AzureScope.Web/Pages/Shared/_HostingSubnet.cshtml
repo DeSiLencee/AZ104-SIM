@@ -1,0 +1,8 @@
+@model ComputeModel
+<label>Subnet<select asp-for="Input.Hosting.Network"><option value="">None</option>
+@foreach(var network in Model.Networks.Where(x=>x.IsVnet)){
+    @foreach(var subnet in network.Subnets){
+        <option value="@subnet.Id">@network.Name / @subnet.Name · @network.Location</option>
+    }
+}
+</select></label>

@@ -1,0 +1,8 @@
+@page "/compute/{id:guid}/practice/{lesson}"
+@model StoragePracticeModel
+@{
+    ViewData["BladeContent"] = Model;
+    var blade = new ResourceBladeView(Model.Account.Name + " | " + Model.Section, Model.Account.Type,
+        StorageNavigation.Menu(Model.Account,Model.Section), [], "", "", ContentPartial: "_StoragePractice", Symbol: Model.Account.Symbol);
+}
+<partial name="_ResourceBlade" model="blade"/>

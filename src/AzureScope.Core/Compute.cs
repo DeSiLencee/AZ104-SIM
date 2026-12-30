@@ -6,6 +6,9 @@ namespace AzureScope.Core.Compute;
 
 public abstract class ComputeResource
 {
+    // Preserve the original SQLite family constraint and its storage triggers.
+    protected ComputeResource(string kind) => ResourceFamily = kind;
+    public string ResourceFamily { get; private set; }
     public Guid Id { get; init; } = Guid.NewGuid();
     public Guid GroupId { get; set; }
     public ResourceGroup Group { get; set; } = null!;
@@ -26,7 +29,7 @@ public abstract class ComputeResource
     public string ArmId => $"{Group.ArmId}/providers/{Provider}/{Name}";
     public string Route => "/compute/" + Id;
     public string Symbol => "svc-" + Service;
-    public static bool Supported(string id) => id is "storage-accounts" or "virtual-machines" or "disks" or "network-interfaces" or "public-ip-addresses" or "availability-sets";
+    public static bool Supported(string id) => Hosting.IsService(id) || id is "storage-accounts" or "virtual-machines" or "disks" or "network-interfaces" or "public-ip-addresses" or "availability-sets" or "scale-sets" or "snapshots";
     public void ValidateName(bool windows = false)
     {
         if (this is StorageAccount) StorageAccount.ValidateAccountName(Name);
@@ -44,6 +47,7 @@ public abstract class ComputeResource
 }
 public sealed class VirtualMachine : ComputeResource
 {
+    public VirtualMachine() : base("vm") { }
     public override string Service => "virtual-machines";
     public override string Type => "Virtual machine";
     public override string Provider => "Microsoft.Compute/virtualMachines";
@@ -51,10 +55,12 @@ public sealed class VirtualMachine : ComputeResource
     public string Size { get; set; } = "";
     public string Username { get; set; } = "";
     public string Authentication { get; set; } = "";
+    public bool EncryptionAtHost { get; set; }
     public string Power { get; set; } = "Running";
 }
 public sealed class ManagedDisk : ComputeResource
 {
+    public ManagedDisk() : base("disk") { }
     public override string Service => "disks";
     public override string Type => "Disk";
     public override string Provider => "Microsoft.Compute/disks";
@@ -66,6 +72,7 @@ public sealed class ManagedDisk : ComputeResource
 }
 public sealed class Nic : ComputeResource
 {
+    public Nic() : base("nic") { }
     public override string Service => "network-interfaces";
     public override string Type => "Network interface";
     public override string Provider => "Microsoft.Network/networkInterfaces";
@@ -79,6 +86,7 @@ public sealed class Nic : ComputeResource
 }
 public sealed class PublicIp : ComputeResource
 {
+    public PublicIp() : base("ip") { }
     public override string Service => "public-ip-addresses";
     public override string Type => "Public IP address";
     public override string Provider => "Microsoft.Network/publicIPAddresses";
@@ -86,14 +94,46 @@ public sealed class PublicIp : ComputeResource
 }
 public sealed class AvailabilitySet : ComputeResource
 {
+    public AvailabilitySet() : base("set") { }
     public override string Service => "availability-sets";
     public override string Type => "Availability set";
     public override string Provider => "Microsoft.Compute/availabilitySets";
     public int FaultDomains { get; set; }
     public int UpdateDomains { get; set; }
 }
+public sealed class DiskSnapshot : ComputeResource
+{
+    public DiskSnapshot() : base("disk") { }
+    public override string Service => "snapshots";
+    public override string Type => "Snapshot";
+    public override string Provider => "Microsoft.Compute/snapshots";
+    public string SourceArmId { get; set; } = "";
+    public int CapacityGiB { get; set; }
+    public string? OperatingSystem { get; set; }
+}
+
+// The immutable model is used only for new instances. Instance state lives on the VM, disk and NIC.
+public sealed record ScaleProfile(string Mode,string Image,string Size,string Storage,int OsGiB,bool Accelerated,
+    int NextIndex,int Minimum,int Default,int Maximum,int Low,int High,bool Automatic,string LastEvaluation);
+
+public sealed class VmScaleSet : ComputeResource
+{
+    public VmScaleSet() : base("set") { }
+    public override string Service => "scale-sets";
+    public override string Type => "Virtual machine scale set";
+    public override string Provider => "Microsoft.Compute/virtualMachineScaleSets";
+    public Guid ModelSubnetId { get; set; }
+    public Guid? BalancerId { get; set; }
+    public ScaleProfile Profile { get; set; } = null!;
+}
+
 public interface IComputeStore
 {
+    Task<bool> HasPublicRecords(Guid subscription, string domain, string target, string token);
+    Task<Dictionary<Guid,string>> Balancers();
+    Task<bool> MatchesBalancer(Guid id,Guid network);
+    Task<bool> HasMoveDependencies(Guid[] assets,Guid[] networks,Guid[] subnets);
+    Task<bool> HasPracticeLinks(Guid[] assets);
     Task<List<ComputeResource>> Load();
     void Add(ComputeResource resource);
     void Delete(ComputeResource resource);

@@ -52,6 +52,9 @@ public sealed class AssignmentStore(AppDbContext db) : IAssignmentStore
     public Task<List<AzureScope.Core.Compute.StorageCollection>> StorageCollections(Guid? id = null) =>
         db.Set<AzureScope.Core.Compute.StorageCollection>().AsNoTracking().Where(c => c.Expires == null && (id == null || c.Id == id)).ToListAsync();
 
+    public async Task<GovernanceState> Governance(Guid tenant) =>
+        (await db.Set<GovernanceDocument>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == tenant))?.Read() ?? new();
+
     public Task<List<RoleAssignment>> ForTenant(Guid tenant) => db.Set<RoleAssignment>()
         .AsNoTracking().Where(row => row.TenantId == tenant).ToListAsync();
     public Task<List<RoleAssignment>> Direct(AssignmentScope scope) => db.Set<RoleAssignment>()

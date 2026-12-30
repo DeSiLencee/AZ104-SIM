@@ -17,6 +17,8 @@ public class ComputeModel(AzureScope.Web.Portal.PortalInventory inventory, Azure
     public List<ComputeResource> Items { get; private set; } = [];
     public List<NetworkResource> Networks { get; private set; } = [];
     public string Subscription { get; private set; } = "";
+    public List<ResourceGroup> Destinations { get; private set; } = [];
+    public Dictionary<Guid,string> Pools { get; private set; } = [];
     public string Section { get; private set; } = "";
     public string? Error { get; private set; }
     public ResourceBladeView Blade { get; private set; } = null!;
@@ -42,13 +44,18 @@ public class ComputeModel(AzureScope.Web.Portal.PortalInventory inventory, Azure
             ViewData["ReadFiles"] = files;
         }
         Item = r;
+        if (inventory.Operator && r is VirtualMachine && tab == "Move") Destinations = await inventory.Groups();
+        if (r is VmScaleSet) Pools = await inventory.Balancers();
         Networks = await inventory.Networks();
         Subscription = await inventory.SubscriptionLabel(r.Group.SubscriptionId);
         string[] general = ["Overview", "Activity log", "Access control (IAM)", "Tags"];
         string[] settings = r switch
         {
             StorageAccount => ["Redundancy", "Networking", "Encryption", "Data protection", "Configuration", "Properties", "Deployments"],
-            VirtualMachine => ["Networking", "Disks", "Size", "Availability + scaling", "Properties", "Deployments"],
+            VmScaleSet => ["Instances", "Scaling", "Networking", "Properties", "Deployments"],
+            Hosting hosted => hosted.Menu,
+            DiskSnapshot => ["Properties", "Deployments"],
+            VirtualMachine => ["Networking", "Disks", "Configuration", "Move", "Size", "Availability + scaling", "Properties", "Deployments"],
             Nic => ["IP configurations", "Network security group", "Properties", "Effective security rules"],
             ManagedDisk => ["Size + performance", "Properties"],
             AvailabilitySet => ["Virtual machines", "Properties"],
@@ -72,9 +79,22 @@ public class ComputeModel(AzureScope.Web.Portal.PortalInventory inventory, Azure
         {
             if (identity.Current.Mode == AzureScope.Simulation.Identity.IdentityMode.TrainingOperator) await store.View(id);
             Input.Version = r.Version;
+            if (r is Hosting hostedResource) Input.Hosting = HostingInput.From(hostedResource);
             Tags = r.Tags.Select(t => new TagField { Name = t.Name, Value = t.Value }).ToList();
             if (Tags.Count == 0) Tags.Add(new());
-            if (r is ManagedDisk d) Input.GiB = d.GiB;
+            if (r is VirtualMachine machine) Input.EncryptionAtHost = machine.EncryptionAtHost;
+            if (r is VmScaleSet set)
+            {
+                Input.Capacity = Items.Count(i => i.ParentId == set.Id);
+                Input.BalancerId = set.BalancerId;
+                Input.Minimum = set.Profile.Minimum;
+                Input.Maximum = set.Profile.Maximum;
+                Input.DefaultCount = set.Profile.Default;
+                Input.Low = set.Profile.Low;
+                Input.High = set.Profile.High;
+                Input.Automatic = set.Profile.Automatic;
+            }
+            if (r is ManagedDisk d) { Input.GiB = d.GiB; Input.Cache = d.Cache; }
             if (r is Nic n) { Input.Subnet = n.SubnetId; Input.Static = n.Static; Input.Address = n.PrivateIp; Input.Nsg = n.NsgId; Input.Public = n.PublicId; }
         }
         return Page();
@@ -214,6 +234,9 @@ public class ComputeModel(AzureScope.Web.Portal.PortalInventory inventory, Azure
             }
             if (action == "Networking" && r is StorageAccount target)
                 await ReadRemovals(target, await Request.ReadFormAsync());
+            if (r is Hosting && !inventory.Operator) return StatusCode(403);
+            if (action is "Caching" or "Move" or "HostEncryption" or "SwapOs" or "Scale" or "Rules" or "Pool" or "Evaluate" &&
+                (!inventory.Operator || r == null)) return StatusCode(403);
             await commands.ApplyCompute(id, action, Input);
             TempData["PortalNotification"] = r == null ? "Operation succeeded." : $"{r.Name} · {action} succeeded.";
             if (r == null) return LocalRedirect("/services/all-resources");

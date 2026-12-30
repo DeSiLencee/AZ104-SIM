@@ -319,6 +319,7 @@ public sealed class StorageBrowserModel(AppDbContext db, StorageObjects objects,
                 RequireDataEndpoint();
                 await access.Load(id);
                 access.Require(StorageAccount.ResourceType, RestoreOperation);
+                if (action == "applyRestore") await db.GuardStorageManagement(id);
                 await access.Load(id,container.Id);
                 access.Require(ParentType,"read");
                 access.Require(ObjectType,"read");
@@ -341,6 +342,7 @@ public sealed class StorageBrowserModel(AppDbContext db, StorageObjects objects,
             {
                 var operation = action + "/action";
                 access.Require(ParentType,operation);
+                await db.GuardStorageManagement(id);
                 if (!confirm || version == null) return BadRequest("Refresh and confirm the legal hold change.");
                 await objects.ChangeContainerHold(Account,protectedContainer,version.Value,action == "setLegalHold" ? name ?? "" : null);
                 Audit(operation);
@@ -348,6 +350,7 @@ public sealed class StorageBrowserModel(AppDbContext db, StorageObjects objects,
             else if (action == "create" && Collection == null)
             {
                 access.Require(ParentType, "write");
+                await db.GuardStorageManagement(id);
                 Collection = await objects.Create(Account, Files, name ?? "", option ?? "", quota, protocol ?? "SMB");
                 Collection.RootSquash = StorageObjects.SquashMode(Collection,squash);
                 Collection.Metadata = StorageNames.ParseMetadata(metadata);
@@ -357,6 +360,7 @@ public sealed class StorageBrowserModel(AppDbContext db, StorageObjects objects,
             {
                 string verb = action switch { "deleteCollection" or "purge" => "delete", "recover" when Files => "restore/action", _ => "write" };
                 access.Require(ParentType, verb);
+                await db.GuardStorageManagement(id,verb == "delete");
                 if (Collection.Version != version) throw new InvalidDataException("Refresh the collection before saving.");
                 if (action == "purge")
                 {
@@ -420,7 +424,10 @@ public sealed class StorageBrowserModel(AppDbContext db, StorageObjects objects,
         RequireDataEndpoint();
         var verb = action is "delete" or "deleteView" ? "delete" : "write";
         if (Files && action is ("snapshot" or "deleteView"))
-            access.Require(ParentType, action == "deleteView" ? "delete" : "write");
+        {
+                access.Require(ParentType, action == "deleteView" ? "delete" : "write");
+            await db.GuardStorageManagement(c.AccountId,action == "deleteView");
+        }
         else access.Require(ObjectType, verb);
         access.Require(ObjectType, "read");
         if (c.Id != view && action is not ("restore" or "deleteView" or "hold" or "retention" or "lockRetention")) throw Unavailable();
@@ -445,7 +452,11 @@ public sealed class StorageBrowserModel(AppDbContext db, StorageObjects objects,
                 await objects.Put(Account, c, path + leaf, bytes, upload?.ContentType ?? "", null, false);
                 break;
             case "hold" or "retention" or "lockRetention" when !Files && row != null && confirm && option is "set" or "clear":
-                if (action == "hold") access.Require(ParentType,"write");
+                if (action == "hold")
+                {
+                    access.Require(ParentType,"write");
+                    await db.GuardStorageManagement(c.AccountId);
+                }
                 else access.Require(StorageAccess.Blobs,"immutableStorage/runAsSuperUser/action");
                 int.TryParse(name,out var days);
                 await objects.ProtectVersion(Account,c,row,action == "hold",option == "set",days,action == "lockRetention");

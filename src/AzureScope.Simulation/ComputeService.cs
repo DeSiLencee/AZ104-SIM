@@ -7,7 +7,7 @@ using static AzureScope.Simulation.Compute.ComputeCatalog;
 
 namespace AzureScope.Simulation.Compute;
 
-public sealed class ComputeService(IComputeStore store, INetworkStore networks, IManagementStore management, Networks? networkService = null, AzureScope.Core.Management.IExecutionBoundary? boundary = null)
+public sealed partial class ComputeService(IComputeStore store, INetworkStore networks, IManagementStore management, Networks? networkService = null, AzureScope.Core.Management.IExecutionBoundary? boundary = null)
 {
     readonly Networks networkManager = networkService ?? new Networks(networks, management, store);
     public const string Free = "Stopped (deallocated)";
@@ -60,7 +60,7 @@ public sealed class ComputeService(IComputeStore store, INetworkStore networks, 
     {
         r.Group = group; r.GroupId = group.Id; r.Name = name ?? ""; r.Location = location; r.Zone = zone;
         r.ValidateName(r is VirtualMachine vm && GetImage(vm.Image).Os == "Windows");
-        Check(!items.Any(x => x.GroupId == group.Id && x.Service == r.Service && x.Name.Equals(r.Name, StringComparison.OrdinalIgnoreCase)), "Resource name already in use in this group.");
+        Check(!items.Any(x => x.GroupId == group.Id && x.ResourceFamily == r.ResourceFamily && x.Name.Equals(r.Name, StringComparison.OrdinalIgnoreCase)), "Resource name already in use in this group.");
         Check(Regions.Contains(location) && zone >= 0 && zone <= Zones(location), "Unsupported offline region or zone.");
         items.Add(r); store.Add(r); targets.Add(r.ArmId); Log(r, "Create " + r.Type);
     }
@@ -101,12 +101,14 @@ public sealed class ComputeService(IComputeStore store, INetworkStore networks, 
     void Private(Nic nic, ComputeInput p)
     {
         var v = Vnet(p.Subnet); CheckNetwork(nic, v);
+        Check(!Hosted.Any(x => x.HostingSubnet == p.Subnet && p.Subnet.HasValue), "Choose a subnet outside the delegated hosting network.");
         if (nic.SubnetId != Guid.Empty)
         {
             Check(v.Id == Vnet(nic.SubnetId).Id, "Interfaces must stay in their virtual network.");
             Check(nic.SubnetId == p.Subnet || !nic.Static && !p.Static, "Use dynamic allocation before changing subnets.");
         }
         var subnet = v.Subnets.Single(s => s.Id == p.Subnet);
+        Check(subnet.Name != "AzureBastionSubnet","Select a workload subnet.");
         if (p.Static || subnet.Id != nic.SubnetId)
             nic.PrivateIp = Allocation.Private(subnet, items.OfType<Nic>().Where(x => x != nic), p.Static ? p.Address ?? "" : null);
         nic.Static = p.Static; nic.SubnetId = subnet.Id;
@@ -151,6 +153,7 @@ public sealed class ComputeService(IComputeStore store, INetworkStore networks, 
     void CheckSize(VirtualMachine vm, string name)
     {
         var size = GetSize(name, vm.Location, vm.Zone);
+        HostSupport(name,vm.EncryptionAtHost);
         var attached = items.Where(x => x.ParentId == vm.Id);
         Check(attached.OfType<Nic>().Count() <= size.Nics && attached.OfType<ManagedDisk>().Count(x => x.Os == null) <= size.Disks, "Attached devices exceed the size limits.");
         Check(!size.RequiresAcceleration || attached.OfType<Nic>().All(x => x.Accelerated), "This size requires accelerated networking.");
@@ -180,6 +183,8 @@ public sealed class ComputeService(IComputeStore store, INetworkStore networks, 
     }
     public async Task<ComputeResource> Create(string service, ComputeInput p, bool review = false)
     {
+        if (Hosting.IsService(service) || service is ("scale-sets" or "snapshots") || p.SnapshotId.HasValue || p.PrimaryNic.HasValue || p.EncryptionAtHost)
+            boundary?.RequireTrainingOperator();
         boundary?.RequireResourceCommand();
         await Load();
         var group = await management.Group(p.Group) ?? throw new NetworkError("Select a resource group.");
@@ -189,11 +194,13 @@ public sealed class ComputeService(IComputeStore store, INetworkStore networks, 
             ComputeResource resource;
             switch (service)
             {
+                case "container-registries" or "container-instances" or "container-apps" or "app-service-plans" or "app-services":
+                    resource = CreateHosting(service, group, p); break;
                 case "storage-accounts":
                     StorageAccount.ValidateAccountName(p.Name);
                     StoragePolicy.Validate(p.Account, p.Location);
                     Check(!items.OfType<StorageAccount>().Any(x => x.Name == p.Name), "This storage account name is unavailable in AzureScope.");
-                    resource = new StorageAccount { Settings = p.Account with { } };
+                    resource = new StorageAccount { Settings = p.Account.WithPractice(null) };
                     Add(resource, group, p.Name, p.Location, 0);
                     break;
                 case "virtual-machines":
@@ -201,22 +208,56 @@ public sealed class ComputeService(IComputeStore store, INetworkStore networks, 
                     Check(p.Availability is "None" or "Zone" or "Set" && (p.Availability == "Zone") == (p.Zone != 0) && (p.Availability == "Set") == p.Set.HasValue, "Choose either an availability zone, an availability set or neither.");
                     Check(p.Authentication == "Password" || image.Os == "Linux" && p.Authentication == "SSH public key", "Unsupported authentication method.");
                     Check(p.Username is "laboperator" or "labstudent", "Use one of the fictional lab accounts.");
-                    var vm = new VirtualMachine { Image = p.Image, Size = p.Size, Authentication = p.Authentication, Username = p.Username, ParentId = p.Set };
+                    var vm = new VirtualMachine { EncryptionAtHost = p.EncryptionAtHost, Image = p.Image, Size = p.Size, Authentication = p.Authentication, Username = p.Username, ParentId = p.Set };
                     Add(vm, group, p.Name, p.Location, p.Zone);
-                    if (p.Set != null) Touch(Find<AvailabilitySet>(p.Set, vm));
+                    if (p.Set != null)
+                    {
+                        var placement = Find<AvailabilitySet>(p.Set, vm);
+                        Check(placement.GroupId == vm.GroupId, "Use an availability set in this resource group.");
+                        Touch(placement);
+                    }
                     DiskLimits(p.GiB, p.Storage, true);
                     Check(p.GiB >= image.TrainingDiskGiB, $"Training image requires at least {image.TrainingDiskGiB} GiB.");
                     Add(new ManagedDisk { Storage = p.Storage, GiB = p.GiB, Os = image.Os, DeleteWithVm = p.DeleteOs, ParentId = vm.Id, Cache = "Read/write" }, group, p.Name + "-OS", p.Location, p.Zone);
-                    if (p.CreateVnet)
+                    if (p.PrimaryNic.HasValue)
+                    {
+                        Check(!p.CreateVnet && !p.NewPublic && p.Public == null && p.Port == 0 &&
+                            p.Nsg == null && p.Security == "None" && !p.Static,
+                            "Use the selected NIC's existing network settings. Clear new public IP, inbound ports and security overrides.");
+                        var existing = Find<Nic>(p.PrimaryNic,vm);
+                        Check(existing.ParentId == null && (p.Subnet == null || p.Subnet == existing.SubnetId),
+                            "Choose an unattached NIC and its current subnet.");
+                        CheckNetwork(vm,Vnet(existing.SubnetId));
+                        if (existing.PublicId.HasValue)
+                        {
+                            var associated = Find<PublicIp>(existing.PublicId,vm);
+                            Check(associated.Zone == 0 || associated.Zone == vm.Zone,"Incompatible public IP zone.");
+                        }
+                        existing.ParentId = vm.Id;
+                        existing.Primary = true;
+                        existing.DeleteWithVm = p.DeleteNic;
+                        Touch(existing);
+                        Log(existing,"Attach primary interface to " + vm.Name);
+                    }
+                    else if (p.CreateVnet)
                     {
                         var vnet = await networkManager.Create(new(true, p.Subscription, p.Group, p.NetworkName ?? "", p.Location, p.NetworkPrefix ?? "",
                             [new(p.SubnetName ?? "", p.SubnetPrefix ?? "")], []), review: true);
                         networkManager.Stage(vnet, correlation); targets.Add(vnet.ArmId); topology.Add(vnet);
                         p.Subnet = vnet.Subnets.Single().Id;
                     }
-                    NewNic(group, p.Name + "-nic", p, vm);
+                    if (!p.PrimaryNic.HasValue) NewNic(group, p.Name + "-nic", p, vm);
                     if (p.Data != "None") DataDisk(vm, p);
                     CheckSize(vm, p.Size); resource = vm; break;
+                case "scale-sets":
+                    resource = await CreateScaleSet(group,p);
+                    break;
+                case "snapshots":
+                    resource = Capture(group,p);
+                    break;
+                case "disks" when p.SnapshotId.HasValue:
+                    resource = Restore(group,p);
+                    break;
                 case "disks":
                     DiskLimits(p.GiB, p.Storage);
                     resource = new ManagedDisk { Storage = p.Storage, GiB = p.GiB };
@@ -276,12 +317,19 @@ public sealed class ComputeService(IComputeStore store, INetworkStore networks, 
         finally { if (review) networks.Reset(); }
     }
     async Task Commit() => Check(await management.Save() == WriteResult.Saved, "Allocation, version or dependency conflict. Refresh and retry.");
+    bool IsModelMember(Guid? id) => id.HasValue && items.OfType<VirtualMachine>()
+        .Any(v => v.Id == id && items.OfType<VmScaleSet>().Any(set => set.Id == v.ParentId));
+
     void Delete(ComputeResource resource, ComputeInput p)
     {
         Check(p.Confirm == resource.Name, "Enter the resource name exactly.");
         var children = items.Where(x => x.ParentId == resource.Id).ToArray();
         if (resource is VirtualMachine)
         {
+            if (p.RetainDependencies)
+            {
+                foreach (var retained in children) retained.DeleteWithVm = false;
+            }
             foreach (var child in children)
             {
                 if (child is Nic nic)
@@ -290,6 +338,11 @@ public sealed class ComputeService(IComputeStore store, INetworkStore networks, 
                     if (nic.PublicId != null)
                     {
                         var ip = Find<PublicIp>(nic.PublicId, nic);
+                        if (p.RetainDependencies)
+                        {
+                            ip.DeleteWithVm = false;
+                            Touch(ip);
+                        }
                         if (ip.DeleteWithVm && nic.DeleteWithVm)
                         {
                             Log(ip, "Delete with VM", "delete"); store.Delete(ip);
@@ -307,9 +360,11 @@ public sealed class ComputeService(IComputeStore store, INetworkStore networks, 
         }
         else
         {
-            Check(resource.ParentId == null && children.Length == 0 && !items.OfType<Nic>().Any(x => x.PublicId == resource.Id), "Resource is in use. Remove dependencies first.");
+            Check((resource is Hosting || resource.ParentId == null) && children.Length == 0 && !items.OfType<Nic>().Any(x => x.PublicId == resource.Id), "Resource is in use. Remove dependencies first.");
             if (resource is Nic { PublicId: not null } nic) AssignIp(nic, null);
         }
+        Check(!items.OfType<Hosting>().Any(x => x.RegistryId == resource.Id || x.DestinationId == resource.Id),
+            "Remove image or backup dependencies first.");
         store.Delete(resource);
     }
     async Task UpdateRules(StorageAccount account, ComputeInput input)
@@ -356,7 +411,25 @@ public sealed class ComputeService(IComputeStore store, INetworkStore networks, 
             Check(r.Version == p.Version, "Resource changed. Refresh and retry.");
             Check((await management.Subscription(r.Group.SubscriptionId))?.State == SubscriptionState.Enabled, "Subscription disabled.");
             Touch(r);
-            switch (r, action)
+            if (r is VirtualMachine && action == "Delete" && p.RetainDependencies) boundary?.RequireTrainingOperator();
+            if (r is VmScaleSet or DiskSnapshot or Hosting) boundary?.RequireTrainingOperator();
+            if (r is PublicIp && action == "Disassociate" &&
+                items.OfType<Nic>().Any(n => n.PublicId == r.Id && IsModelMember(n.ParentId)))
+                throw new NetworkError("Model-managed interfaces cannot be reconfigured individually.");
+            if (r is DiskSnapshot && action is not ("Delete" or "Tags"))
+                throw new NetworkError("Snapshots are immutable. Create a disk to make changes.");
+            if (r is VirtualMachine instance && items.OfType<VmScaleSet>().SingleOrDefault(set => set.Id == instance.ParentId) is { } model)
+            {
+                boundary?.RequireTrainingOperator();
+                var flexibleResize = model.Profile.Mode == "Flexible" && action == "Resize";
+                Check(flexibleResize || action is "Start" or "Stop" or "Restart" or "Shutdown" or "Tags",
+                    "Use scale set capacity to manage membership. This exercise allows individual size changes only for Flexible instances.");
+            }
+            if (IsModelMember(r.ParentId))
+                Check(action == "Tags","Scale set disks and interfaces are model-managed.");
+            if (r is Hosting hosted && action is not ("Tags" or "Delete"))
+                await ConfigureHosting(hosted, action, p.Hosting);
+            else switch (r, action)
             {
                 case (StorageAccount protectedAccount, "Protect"):
                     var current = protectedAccount.Settings;
@@ -383,8 +456,34 @@ public sealed class ComputeService(IComputeStore store, INetworkStore networks, 
                     StoragePolicy.Configure(account, p.Account);
                     break;
                 case (_, "Tags"): Tags(r, p.Tags); break;
+                case (VirtualMachine machine, "Move"):
+                    boundary?.RequireTrainingOperator();
+                    await Move(machine,p);
+                    break;
+                case (VirtualMachine machine, "HostEncryption"):
+                    boundary?.RequireTrainingOperator();
+                    Check(machine.Power == Free,"Deallocate before changing encryption at host. Start to reallocate.");
+                    HostSupport(machine.Size,p.EncryptionAtHost);
+                    machine.EncryptionAtHost = p.EncryptionAtHost;
+                    break;
+                case (VirtualMachine machine, "SwapOs"):
+                    boundary?.RequireTrainingOperator();
+                    SwapOs(machine,p);
+                    break;
+                case (VmScaleSet set, "Scale" or "Evaluate" or "Rules" or "Pool"):
+                    boundary?.RequireTrainingOperator();
+                    await Scale(set,action,p);
+                    break;
+                case (VmScaleSet set, "Delete"):
+                    boundary?.RequireTrainingOperator();
+                    Check(p.Confirm == set.Name,"Enter the scale set name exactly.");
+                    await SetCapacity(set,0);
+                    store.Delete(set);
+                    break;
                 case (_, "Delete"): Delete(r, p); break;
-                case (VirtualMachine vm, "Start") when vm.Power is "Stopped" or Free: vm.Power = "Running"; break;
+                case (VirtualMachine vm, "Start") when vm.Power is "Stopped" or Free:
+                    CheckSize(vm,vm.Size);
+                    vm.Power = "Running"; break;
                 case (VirtualMachine vm, "Restart") when vm.Power == "Running": break;
                 case (VirtualMachine vm, "Stop") when vm.Power != Free: vm.Power = Free; break;
                 case (VirtualMachine vm, "Shutdown") when vm.Power == "Running": vm.Power = "Stopped"; break;
@@ -392,11 +491,20 @@ public sealed class ComputeService(IComputeStore store, INetworkStore networks, 
                     Check(vm.Power == Free, "Deallocate before resizing in this offline profile.");
                     Check(GetSize(vm.Size, vm.Location, vm.Zone).Temp == GetSize(p.Size, vm.Location, vm.Zone).Temp, "Cannot change temporary disk capability by resizing.");
                     CheckSize(vm, p.Size); vm.Size = p.Size; break;
+                case (ManagedDisk d, "Caching"):
+                    boundary?.RequireTrainingOperator();
+                    var attachedVm = Find<VirtualMachine>(d.ParentId,d);
+                    Check(d.Os == null && attachedVm.Power == Free && p.Cache is "None" or "Read-only" or "Read/write" &&
+                        (p.Cache == "None" || d.GiB < 4096),"Use a deallocated VM with a data disk. Use None for 4096 GiB and larger.");
+                    d.Cache = p.Cache;
+                    Touch(attachedVm);
+                    break;
                 case (ManagedDisk d, "Expand"):
                     DiskLimits(p.GiB, d.Storage, d.Os != null);
                     Check(p.GiB > d.GiB, "New disk size must be larger.");
                     Check(d.ParentId == null || Find<VirtualMachine>(d.ParentId, d).Power == Free, "Deallocate the VM before expansion.");
                     Check(d.ParentId == null || d.GiB > 4095 || p.GiB <= 4095, "Detach the disk before expanding past 4095 GiB.");
+                    Check(d.ParentId == null || d.Cache == "None" || p.GiB < 4096,"Disable host caching before reaching 4096 GiB.");
                     d.GiB = p.GiB; break;
                 case (VirtualMachine vm, "AttachDisk"): DataDisk(vm, p); break;
                 case (VirtualMachine vm, "DetachDisk"):

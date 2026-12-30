@@ -87,6 +87,9 @@ public sealed class PortalInventory(ICurrentIdentityContext identity, IResourceV
         return rows.Where(r => map.GetValueOrDefault(key(r))?.Decision.Result == Outcome.Granted).ToList();
     }
 
+    public Task<Dictionary<Guid,string>> Balancers() => Operator ? compute.Balancers() :
+        Task.FromResult(new Dictionary<Guid,string>());
+
     public async Task<List<ComputeResource>> Compute() => await Visible(await compute.Load(), r => r.Id);
     public async Task<List<NetworkResource>> Networks() => await Visible(await network.Load(), r => r.Id);
     public async Task<List<ResourceGroup>> Groups(IReadOnlyList<Guid>? subs = null) =>

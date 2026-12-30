@@ -3,6 +3,7 @@
 @{ ViewData["Title"]="Evaluate traffic"; }
 <h1>AzureScope simulator · Evaluate traffic</h1>
 <p>Select two VM interfaces or two hypothetical endpoints. Guest services are not simulated. This checks modeled routes and policies. Only direct peerings are modeled. Responses represent one exchange. No devices are created or packets sent.</p>
+<p><a href="/network-watcher">Network Watcher · IP flow verify, Next hop and connectivity with user routes and application security groups (Training Operator)</a></p>
 <form method="post" class="wizard-content">
     @foreach(var side in new[]{"Source","Destination"}){
         var source=side=="Source";

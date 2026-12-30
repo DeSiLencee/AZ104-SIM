@@ -2,8 +2,6 @@ using AzureScope.Core.Compute;
 using AzureScope.Infrastructure;
 using AzureScope.Simulation.Compute;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Xunit;
 
 namespace AzureScope.Tests;
@@ -13,6 +11,7 @@ public sealed partial class GroupTests
     [Fact]
     public async Task StorageUpgradeFromDataPreservesLiveAndSnapshotWithoutInventingChanges()
     {
+        await PrepareHistoricalDatabase("20261227000100_StorageData");
         var account = await DataAccount("upgradeab104");
         var store = new StorageObjects(db, clock, new(100));
         Guid container;
@@ -26,7 +25,7 @@ public sealed partial class GroupTests
             await db.SaveChangesAsync();
             await tx.CommitAsync();
         }
-        await db.GetService<IMigrator>().MigrateAsync("20261227000100_StorageData");
+        await SeedHistoricalDatabase();
         await using var fresh = Open();
         DatabaseInitializer.Initialize(fresh);
         Assert.Empty(await fresh.Set<StorageChange>().ToListAsync());

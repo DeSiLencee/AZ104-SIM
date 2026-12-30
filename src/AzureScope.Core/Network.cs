@@ -53,7 +53,7 @@ public readonly record struct Cidr
 public sealed class NetworkResource
 {
     public Guid Id { get; init; } = Guid.NewGuid();
-    public Guid GroupId { get; init; }
+    public Guid GroupId { get; set; }
     public ResourceGroup Group { get; set; } = null!;
     public bool IsVnet { get; init; }
     public string Name { get; init; } = "";

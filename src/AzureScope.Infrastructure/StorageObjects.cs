@@ -7,6 +7,12 @@ namespace AzureScope.Infrastructure;
 public sealed partial class StorageObjects(AppDbContext db, TimeProvider clock, StorageLimits limits)
 {
     public const int UploadLimit = 8 * 1024 * 1024;
+    internal async Task<long> RemainingCapacity()
+    {
+        var reserved = await db.Database.SqlQueryRaw<long>("SELECT COALESCE(SUM(Length),0) AS Value FROM StorageVault").SingleAsync();
+        return limits.AggregateBytes - reserved - await db.Set<StoragePayload>().SumAsync(p => p.Length);
+    }
+
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
     private void RequireWriter()
     {
@@ -96,7 +102,11 @@ public sealed partial class StorageObjects(AppDbContext db, TimeProvider clock, 
     }
 
     public async Task<StorageEntry> Put(StorageAccount account, StorageCollection collection, string path,
-        byte[]? bytes, string type, Guid? replace, bool overwrite)
+        byte[]? bytes, string type, Guid? replace, bool overwrite) =>
+        await PutContent(account,collection,path,bytes,type,replace,overwrite,null);
+
+    internal async Task<StorageEntry> PutContent(StorageAccount account, StorageCollection collection, string path,
+        byte[]? bytes, string type, Guid? replace, bool overwrite, Guid? retainedPayload)
     {
         RequireWriter();
         if (collection.Protocol == "NFS" || collection.AccountId != account.Id || collection.Expires != null) throw new InvalidDataException("Unavailable collection.");
@@ -128,11 +138,18 @@ public sealed partial class StorageObjects(AppDbContext db, TimeProvider clock, 
         {
             if (!account.Settings.ChangeFeed && !await db.Set<StoragePin>().AnyAsync(x => x.CollectionId == collection.Id && x.PayloadId == oldPayload) &&
                 !await db.Set<StorageChange>().AnyAsync(x => x.CollectionId == collection.Id && x.PayloadId == oldPayload && x.Feed) &&
-                !await db.Set<StorageReplicaItem>().AnyAsync(r => r.CollectionId == collection.Id && r.PayloadId == oldPayload))
+                !await db.Set<StorageReplicaItem>().AnyAsync(r => r.CollectionId == collection.Id && r.PayloadId == oldPayload) &&
+                !await PendingPayloadReferences(collection.Id).AnyAsync(j => j.PayloadId == oldPayload))
                 reclaim = current.Length;
         }
-        var reserved = await db.Database.SqlQueryRaw<long>("SELECT COALESCE(SUM(Length),0) AS Value FROM StorageVault").SingleAsync();
-        if (await db.Set<StoragePayload>().SumAsync(p => p.Length) + reserved - reclaim + length > limits.AggregateBytes)
+        if (retainedPayload is Guid reference)
+        {
+            var retained = await db.Set<StoragePayload>().Where(p => p.CollectionId == collection.Id &&
+                p.Id == reference && p.Length == length).Select(p => p.Bytes).SingleOrDefaultAsync();
+            if (bytes == null || retained == null || !retained.AsSpan().SequenceEqual(bytes))
+                throw new InvalidDataException("The retained destination payload is unavailable.");
+        }
+        if ((retainedPayload.HasValue ? 0 : length) - reclaim > await RemainingCapacity())
             throw new InvalidDataException("The local aggregate content limit would be exceeded.");
         if (current != null && !collection.Files)
             await Preserve(account, collection, current);
@@ -144,7 +161,8 @@ public sealed partial class StorageObjects(AppDbContext db, TimeProvider clock, 
             current = new StorageEntry { CollectionId = collection.Id, ViewId = collection.Id, Path = path, PathKey = key, Created = Now };
             db.Add(current);
         }
-        if (bytes != null)
+        if (retainedPayload.HasValue) current.PayloadId = retainedPayload;
+        else if (bytes != null)
         {
             var payload = new StoragePayload { CollectionId = collection.Id, Bytes = bytes, Length = length };
             db.Add(payload);
@@ -163,10 +181,23 @@ public sealed partial class StorageObjects(AppDbContext db, TimeProvider clock, 
 
     private Task Release(Guid collection, Guid payload) => CollectUnreferenced(collection,payload);
 
-    public async Task CollectUnreferenced(Guid collection, Guid? payload = null)
+    private IQueryable<StorageChange> PendingPayloadReferences(Guid collection)
+    {
+        var journal = db.Set<StorageChange>().Where(j => j.CollectionId == collection);
+        var unresolved = new StoragePolicies(db,clock).UnresolvedDeliveries(journal);
+        return journal.Where(j => unresolved.Any(a => a.Sequence == j.Sequence) ||
+            db.Set<StorageRestore>().Any(r => r.CollectionId == collection && r.Completed == null && r.Path == j.Path));
+    }
+
+    public async Task CollectUnreferenced(Guid collection, Guid? payload = null, IQueryable<StorageChange>? retained = null)
     {
         RequireWriter();
-        await db.Set<StoragePayload>().Where(p => p.CollectionId == collection && (!payload.HasValue || p.Id == payload) &&
+        var candidates = db.Set<StoragePayload>().Where(p => p.CollectionId == collection);
+        var pending = PendingPayloadReferences(collection);
+        candidates = candidates.Where(p => !pending.Any(j => j.PayloadId == p.Id));
+        if (retained != null)
+            candidates = candidates.Where(p => !retained.Any(j => j.CollectionId == p.CollectionId && j.PayloadId == p.Id));
+        await candidates.Where(p => (!payload.HasValue || p.Id == payload) &&
             !db.Set<StorageEntry>().Any(e => e.CollectionId == collection && e.PayloadId == p.Id) &&
             !db.Set<StoragePin>().Any(x => x.CollectionId == collection && x.PayloadId == p.Id) &&
             !db.Set<StorageReplicaItem>().Any(x => x.CollectionId == collection && x.PayloadId == p.Id) &&

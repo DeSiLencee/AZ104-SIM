@@ -56,6 +56,83 @@ public sealed class EnforcementTests(PortalHost host) : IClassFixture<PortalHost
         await Iam.Assign(target.Id,target.ArmId,Catalog.Roles.Single(r=>r.Name==name).Id,[user],null,true);
 
     [Fact]
+    public async Task GovernancePreviewCannotChangeHierarchyOrReadLicenseInventory()
+    {
+        var (_,group) = await Setup("governancepreview104");
+        using var blocked = await Post("/Governance?section=Management%20groups", ("command","Create"),
+            ("scope",group.Subscription.TenantId), ("name","Unauthorized"), ("revision",Guid.Empty));
+        Assert.Equal(HttpStatusCode.Forbidden,blocked.StatusCode);
+        using var inventory = await browser.GetAsync("/Governance?section=Licenses");
+        Assert.Equal(HttpStatusCode.Forbidden,inventory.StatusCode);
+    }
+
+    [Fact]
+    public async Task LicenseAndResetRegistrationSurviveNewRequests()
+    {
+        var alias = "registration104";
+        var person = await Service<DirectoryService>().Save(new(){ LocalName=alias, DisplayName=alias,
+            Domain="azurescopelab.onmicrosoft.com" });
+        async Task Submit(string section,string action,params (string Key,object Value)[] fields)
+        {
+            var url = "/Governance?section=" + Uri.EscapeDataString(section);
+            var html = await browser.GetStringAsync(url);
+            var version = Regex.Match(html,"name=\"revision\" value=\"([^\"]+)\"");
+            Assert.True(version.Success);
+            using var response = await Post(url,[("command",action),("revision",version.Groups[1].Value),
+                ("target",person.Id),..fields]);
+            Assert.Equal(HttpStatusCode.Redirect,response.StatusCode);
+        }
+        await Submit("Licenses","Assign",("value",AzureScope.Web.Pages.GovernanceModel.Products[0]));
+        await Submit("Password reset","Save",("name","All"),("count",1),("methods","Email"));
+        Assert.Contains("Registration required",await browser.GetStringAsync("/Governance?section=Password%20reset"));
+        await Submit("Password reset","Register",("methods","Email"));
+        var tenant = (await Service<IManagementStore>().Subscriptions()).First().TenantId;
+        var saved = await Service<IAssignmentStore>().Governance(tenant);
+        Assert.Equal(AzureScope.Web.Pages.GovernanceModel.Products[0],saved.Licenses[person.Id]);
+        Assert.Empty((await Service<IAssignmentStore>().Governance(Guid.NewGuid())).Licenses);
+        Assert.Equal("Email",Assert.Single(saved.Registered[person.Id]));
+        Assert.Contains("Eligible",await browser.GetStringAsync("/Governance?section=Password%20reset"));
+    }
+
+    [Fact]
+    public async Task ManagementGroupReaderFollowsSubscriptionAndPreservesDirectGrants()
+    {
+        var (user,group) = await Setup("mgreader104");
+        var sub = group.Subscription;
+        var root = sub.TenantId;
+        var parent = Guid.NewGuid();
+        var original = await Db.Set<GovernanceDocument>().SingleOrDefaultAsync(x => x.Id == root);
+        var snapshot = original?.Payload;
+        var state = original?.Read() ?? new GovernanceState();
+        state.Names[parent] = "Training";
+        state.Move(sub.Id,parent,root);
+        Assert.Throws<NetworkError>(() => state.Move(parent,parent,root));
+        state.Grants.Add(new AzureScope.Core.Management.Grant(parent,user,"User",Catalog.Roles.Single(r => r.Name=="Reader").Id));
+        var row = original ?? new GovernanceDocument { Id=root };
+        row.Payload = System.Text.Json.JsonSerializer.Serialize(state);
+        if (original == null) Db.Add(row);
+        await Db.SaveChangesAsync();
+        try
+        {
+            var inherited = await Iam.Check(group.Id,user);
+            Assert.Contains(inherited.Assignments,x => x.Source.Id == parent && x.Inherited);
+            await Grant(group,user,"Reader");
+            state.Move(sub.Id,root,root);
+            row.Payload = System.Text.Json.JsonSerializer.Serialize(state);
+            await Db.SaveChangesAsync();
+            var remaining = await Iam.Check(group.Id,user);
+            Assert.Contains(remaining.Assignments,x => !x.Inherited);
+            Assert.DoesNotContain(remaining.Assignments,x => x.Source.Id == parent);
+        }
+        finally
+        {
+            if (original == null) Db.Remove(row);
+            else row.Payload = snapshot!;
+            await Db.SaveChangesAsync();
+        }
+    }
+
+    [Fact]
     public async Task StorageCorrectableProtectionSaveRetainsProposedDays()
     {
         var (user,group) = await Setup("protectform104");
@@ -383,6 +460,117 @@ public sealed class EnforcementTests(PortalHost host) : IClassFixture<PortalHost
     }
 
     [Fact]
+    public async Task StoragePracticeRejectsDelegatedCredentialRequests()
+    {
+        var (user,group) = await Setup("examdeny104");
+        await Grant(group,user,"Reader");
+        var account = Assert.IsType<StorageAccount>(await Service<ComputeService>().Create("storage-accounts",new()
+        {
+            Name="examdeny104",Group=group.Id,Subscription=group.Subscription.Id
+        }));
+        var route = account.Route + "/practice/keys";
+        using var read = await browser.GetAsync(route);
+        Assert.Equal(HttpStatusCode.Forbidden,read.StatusCode);
+        Assert.DoesNotContain("LOCAL-key",await read.Content.ReadAsStringAsync());
+        using var rotate = await Post(route,("action","rotate"),("slot",1),("version",account.Version));
+        Assert.Equal(HttpStatusCode.Forbidden,rotate.StatusCode);
+        var saved = await Db.Set<StorageAccount>().AsNoTracking().SingleAsync(a => a.Id == account.Id);
+        Assert.Equal(account.Version,saved.Version);
+        Assert.Null(saved.Settings.PracticeState);
+    }
+
+    [Fact]
+    public async Task StorageA2HttpRetentionDeniesDelegatedAndDisabledWriter()
+    {
+        var (user,group) = await Setup("a2auth104");
+        await Grant(group,user,"Contributor");
+        await Grant(group,user,"Storage Blob Data Contributor");
+        var account = Assert.IsType<StorageAccount>(await Service<ComputeService>().Create("storage-accounts",new()
+        {
+            Name="a2auth104",Group=group.Id,Subscription=group.Subscription.Id,
+            Account=new(){ChangeFeed=true,ChangeFeedDays=1}
+        }));
+        var route = account.Route + "/policies/secondary";
+        var store = Service<StorageObjects>();
+        await using (var writer = await Db.Database.BeginTransactionAsync())
+        {
+            var c = await store.Create(account,false,"private","Private",0);
+            await Db.SaveChangesAsync();
+            await store.Put(account,c,"privateentry",[1],"",null,false);
+            await Db.Set<StorageChange>().Where(j => j.CollectionId == c.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(j => j.Recorded,DateTime.UnixEpoch));
+            await writer.CommitAsync();
+        }
+        var preview = await Service<StoragePolicies>().Evaluate(account,store);
+        Assert.Equal(1,preview.Eligible);
+        var page = await browser.GetStringAsync(route);
+        Assert.DoesNotContain("retentionReview",page);
+        using var denied = await Post(route,("action","expire"),("version",account.Version),("confirm",true),
+            ("boundary",preview.Boundary),("expected",preview.Eligible),("evaluatedTicks",preview.At.Ticks),("retentionReview",preview.Review));
+        Assert.Equal(HttpStatusCode.Forbidden,denied.StatusCode);
+        var token = await Token();
+        var person = await Db.Set<AzureScope.Core.Identity.DirectoryUser>().SingleAsync(u => u.Id == user);
+        person.Enabled = false;
+        person.Version = Guid.NewGuid();
+        await Db.SaveChangesAsync();
+        using var invalid = await browser.PostAsync(route,new FormUrlEncodedContent(new Dictionary<string,string>
+        {
+            ["__RequestVerificationToken"]=token,["action"]="sync",["version"]=account.Version.ToString(),["confirm"]="true"
+        }));
+        Assert.Equal(HttpStatusCode.BadRequest,invalid.StatusCode);
+        Assert.Contains("Recovery required",await browser.GetStringAsync("/"));
+        Assert.False(await Db.Set<StorageReplica>().AnyAsync(r => r.AccountId == account.Id));
+        Assert.True(await Db.Set<StorageChange>().AnyAsync(j => j.Sequence == preview.Boundary && j.Feed));
+    }
+
+    [Fact]
+    public async Task StorageRegionalHttpFailureHistoryAndExplicitRebuild()
+    {
+        var (user,group) = await Setup("syncrestart104");
+        await Grant(group,user,"Contributor");
+        var account = Assert.IsType<StorageAccount>(await Service<ComputeService>().Create("storage-accounts",new()
+        {
+            Name="syncrestart104", Group=group.Id, Subscription=group.Subscription.Id,
+            Account=new(){Redundancy="GRS"}
+        }));
+        var route = account.Route + "/policies/secondary";
+        var store = Service<StorageObjects>();
+        var worker = Service<StoragePolicies>();
+        StorageReplica prior;
+        Guid image;
+        await using (var writer = await Db.Database.BeginTransactionAsync())
+        {
+            var container = await store.Create(account,false,"events","Private",0);
+            await Db.SaveChangesAsync();
+            var item = await store.Put(account,container,"record",[1],"",null,false);
+            await worker.Sync(account,null,store);
+            prior = await Db.Set<StorageReplica>().AsNoTracking().SingleAsync(r => r.AccountId == account.Id);
+            image = await Db.Set<StorageImage>().Where(i => i.AccountId == account.Id && !i.Safeguard).Select(i => i.Id).SingleAsync();
+            await store.Put(account,container,"record",[2],"",item.Version,true);
+            await Db.Set<StorageChange>().Where(j => j.CollectionId == container.Id && j.Sequence > prior.Cursor).ExecuteDeleteAsync();
+            await writer.CommitAsync();
+        }
+        Task<HttpResponseMessage> Submit(string action) => Post(route,("action",action),("version",account.Version),("confirm",true),("checkpoint",prior.Revision));
+        using var failed = await Submit("sync");
+        Assert.Equal(HttpStatusCode.BadRequest,failed.StatusCode);
+        using (var reopened = host.Services.CreateScope())
+        {
+            var fresh = reopened.ServiceProvider.GetRequiredService<AppDbContext>();
+            var retained = await fresh.Set<StorageReplica>().SingleAsync(r => r.AccountId == account.Id);
+            Assert.Equal(prior.Revision,retained.Revision);
+            Assert.Equal(prior.Synced,retained.Synced);
+            Assert.Equal(prior.Cursor,retained.Cursor);
+            Assert.True(await fresh.Set<StorageImage>().AnyAsync(i => i.AccountId == account.Id && i.Id == image));
+            Assert.True(await fresh.Set<StorageRecoveryEvent>().AnyAsync(e => e.AccountId == account.Id && e.Result == "History gap · rebuild required"));
+        }
+        using var rebuilt = await Submit("rebuild");
+        Assert.Equal(HttpStatusCode.Redirect,rebuilt.StatusCode);
+        using var replay = await Submit("rebuild");
+        Assert.Equal(HttpStatusCode.BadRequest,replay.StatusCode);
+        Assert.Equal(1,await Db.Set<StorageRecoveryEvent>().CountAsync(e => e.AccountId == account.Id && e.Action == "rebuild" && e.Result == "Rebuilt from current primary"));
+    }
+
+    [Fact]
     public async Task StorageRecoveryHttpRevokesDisplacedScopeAndRejectsForgedCopies()
     {
         var (user,group) = await Setup("drscoped104");
@@ -461,6 +649,12 @@ public sealed class EnforcementTests(PortalHost host) : IClassFixture<PortalHost
             ("version",account.Version),("name","unsafe"),("confirm",true),("acknowledgment","copy"));
         Assert.Equal(HttpStatusCode.Forbidden,fake.StatusCode);
         Assert.False(await Db.Set<StorageCollection>().AnyAsync(c => c.Name == "unsafe"));
+        using var forgedDirectory = await Post(url,("action","reviewTree"),("checkpoint",image.Id),("entry",offlineEntry),
+            ("version",account.Version),("targetShare",collection));
+        Assert.Equal(HttpStatusCode.Forbidden,forgedDirectory.StatusCode);
+        var summary = await browser.GetStringAsync(url);
+        Assert.DoesNotContain("offlinecontent",summary);
+        Assert.DoesNotContain("Journal since checkpoint",summary);
         var scope = await Iam.Scope(collection);
         await Grant(scope,user,"Storage Blob Data Reader");
         Assert.Equal(new byte[]{77},await browser.GetByteArrayAsync(online));
@@ -468,6 +662,63 @@ public sealed class EnforcementTests(PortalHost host) : IClassFixture<PortalHost
         await Iam.Remove(scope.Id,scope.ArmId,new Dictionary<Guid,Guid> { [row.Id] = row.Version });
         using var revoked = await browser.GetAsync(online);
         Assert.Equal(HttpStatusCode.Forbidden,revoked.StatusCode);
+        using var operatorMode = await Post("/training-identity",("operation","recover"));
+        Assert.Equal(HttpStatusCode.Redirect,operatorMode.StatusCode);
+        using var invalidReview = await Post(url,("action","reviewPayload"),("checkpoint",image.Id),("entry",offlineEntry),
+            ("version",account.Version),("name","Wrong_Name"),("directoryName","preserve-me"));
+        Assert.Equal(HttpStatusCode.BadRequest,invalidReview.StatusCode);
+        var rejectedHtml = await invalidReview.Content.ReadAsStringAsync();
+        Assert.Contains("Wrong_Name",rejectedHtml);
+        Assert.Single(Regex.Matches(rejectedHtml,"preserve-me"));
+        Assert.DoesNotContain("name=\"treeToken\"",rejectedHtml);
+        using var forgedRetry = await Post(url,("action","reviewPayload"),("checkpoint",image.Id),("entry",offlineEntry),
+            ("version",account.Version),("name","authorizedcopy"),("retryOf",Guid.NewGuid()));
+        Assert.Equal(HttpStatusCode.BadRequest,forgedRetry.StatusCode);
+        var other = Assert.IsType<StorageAccount>(await Service<ComputeService>().Create("storage-accounts",new()
+        {
+            Name="a2other104",Group=group.Id,Subscription=group.Subscription.Id
+        }));
+        Guid foreign;
+        await using (var writer = await Db.Database.BeginTransactionAsync())
+        {
+            foreign = (await store.Create(other,false,"foreignprivate","Private",0)).Id;
+            await Db.SaveChangesAsync();
+            await writer.CommitAsync();
+        }
+        using var foreignTarget = await Post(url,("action","reviewPayload"),("checkpoint",image.Id),("entry",offlineEntry),
+            ("version",account.Version),("targetShare",foreign));
+        Assert.Equal(HttpStatusCode.Forbidden,foreignTarget.StatusCode);
+        Assert.DoesNotContain("foreignprivate",await foreignTarget.Content.ReadAsStringAsync());
+        using var foreignSource = await Post(other.Route + "/policies/secondary",("action","reviewPayload"),
+            ("checkpoint",image.Id),("entry",offlineEntry),("version",other.Version),("targetShare",foreign));
+        Assert.Equal(HttpStatusCode.Forbidden,foreignSource.StatusCode);
+        Assert.DoesNotContain("offlinecontent",await foreignSource.Content.ReadAsStringAsync());
+        Assert.False(await Db.Set<StorageEntry>().AnyAsync(e => e.CollectionId == foreign));
+        async Task<string> ReviewCopy()
+        {
+            using var response = await Post(url,("action","reviewPayload"),("checkpoint",image.Id),("entry",offlineEntry),
+                ("version",account.Version),("name","authorizedcopy"));
+            var html = await response.Content.ReadAsStringAsync();
+            Assert.Equal(HttpStatusCode.OK,response.StatusCode);
+            var token = Regex.Match(html,"name=\"treeToken\" value=\"([A-F0-9]+)\"");
+            Assert.True(token.Success);
+            return token.Groups[1].Value;
+        }
+        Task<HttpResponseMessage> Confirm(string token) => Post(url,("action","copyProtected"),("checkpoint",image.Id),
+            ("entry",offlineEntry),("version",account.Version),("name","authorizedcopy"),("confirm",true),
+            ("acknowledgment","copy"),("treeToken",token));
+        var reviewed = await ReviewCopy();
+        using var switched = await Post("/training-identity",("operation","select"),("user",user));
+        using var blocked = await Confirm(reviewed);
+        Assert.Equal(HttpStatusCode.Forbidden,blocked.StatusCode);
+        using var restored = await Post("/training-identity",("operation","recover"));
+        using var staleReview = await Confirm(reviewed);
+        Assert.Equal(HttpStatusCode.Redirect,staleReview.StatusCode);
+        Assert.False(await Db.Set<StorageCollection>().AnyAsync(c => c.AccountId == account.Id && c.Name == "authorizedcopy"));
+        using var copied = await Confirm(await ReviewCopy());
+        Assert.Equal(HttpStatusCode.Redirect,copied.StatusCode);
+        var destination = await Db.Set<StorageCollection>().AsNoTracking().SingleAsync(c => c.AccountId == account.Id && c.Name == "authorizedcopy");
+        Assert.Equal(new byte[]{55},await Db.Set<StoragePayload>().Where(p => p.CollectionId == destination.Id).Select(p => p.Bytes).SingleAsync());
     }
 
     [Fact]
@@ -1074,5 +1325,39 @@ public sealed class EnforcementTests(PortalHost host) : IClassFixture<PortalHost
         Assert.Equal(HttpStatusCode.BadRequest,forged.StatusCode);
         Assert.False(await Db.Set<VirtualMachine>().AnyAsync(r=>r.GroupId==group.Id));
         Assert.Equal(before,await Db.Deployments.CountAsync());
+    }
+
+    [Fact]
+    public async Task NetworkPracticeDnsMutationRejectsPreviewIdentity()
+    {
+        await Setup("networkdns104");
+        using var response = await Post("/network-watcher?handler=Dns",("operation","Attach"),("integration","new"));
+        Assert.Equal(HttpStatusCode.Forbidden,response.StatusCode);
+    }
+
+    [Fact]
+    public async Task NetworkPracticeRejectsPreviewIdentityBeforeResourceLookup()
+    {
+        await Setup("networkexam104");
+        using var read = await browser.GetAsync("/network-watcher");
+        Assert.Equal(HttpStatusCode.Forbidden,read.StatusCode);
+        using var write = await Post("/network-watcher",("action","ASG"),("label","blocked"));
+        Assert.Equal(HttpStatusCode.Forbidden,write.StatusCode);
+    }
+
+    [Fact]
+    public async Task ComputeEssentialsPreviewCannotCreateScaleSet()
+    {
+        await Setup("vmsetlab3a");
+        using var response = await Post("/compute/create/scale-sets",("action","Create"),("Input.Name","denied"));
+        Assert.Equal(HttpStatusCode.Forbidden,response.StatusCode);
+    }
+
+    [Fact]
+    public async Task HostingPreviewCannotCreateRegistry()
+    {
+        await Setup("hostinglab3b");
+        using var response = await Post("/compute/create/container-registries", ("action", "Create"), ("Input.Name", "denied"));
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 }

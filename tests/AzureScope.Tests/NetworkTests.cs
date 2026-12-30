@@ -1,3 +1,6 @@
+using System.Text.Json;
+using AzureScope.Core.Compute;
+using AzureScope.Web.Pages;
 using AzureScope.Core.Management;
 using AzureScope.Core.Networking;
 using AzureScope.Infrastructure;
@@ -331,5 +334,248 @@ public class NetworkTests : IDisposable
         var all = await new NetworkStore(db).Load();
         Assert.All(all.Single(n => n.IsVnet).Subnets, s => Assert.Null(s.NsgId));
         Assert.Equal(6, all.Single(n => !n.IsVnet).Rules.Count);
+    }
+
+    [Fact]
+    public void NetworkPracticeAsgPriorityAndInterfaceDeny()
+    {
+        var subnetPolicy = new NetworkResource { Name="subnet-nsg" };
+        var interfacePolicy = new NetworkResource { Name="nic-nsg" };
+        var source = new Subnet { Prefix="10.0.1.0/24" };
+        var target = new Subnet { Prefix="10.0.2.0/24",NsgId=subnetPolicy.Id };
+        var vnet = new NetworkResource { IsVnet=true };
+        vnet.Subnets.AddRange([source,target]);
+        var packet = new Flow(source.Id,"10.0.1.4",target.Id,"10.0.2.4","TCP",50000,443);
+        subnetPolicy.Rules.Add(new SecurityRule { Name="deny",Priority=120,Action="Deny" });
+        subnetPolicy.Rules.Add(new SecurityRule { Name="web",Priority=110,Source="asg:web",Destination="asg:app",DestinationPorts="443" });
+        interfacePolicy.Rules.Add(new SecurityRule { Name="nic-block",Priority=300,Action="Deny" });
+        List<NetworkResource> all = [vnet,subnetPolicy,interfacePolicy];
+        bool Member(string selector,bool from) => selector == (from ? "asg:web" : "asg:app");
+        var match = Policy.Inspect(all,packet,subnetPolicy.Id,"Inbound",Member);
+        Assert.Equal("web",match.Rule);
+        Assert.Equal(110,match.Priority);
+        Assert.Equal(Outcome.Allowed,match.Result);
+        Assert.Equal(Outcome.Denied,Policy.Inspect(all,packet,subnetPolicy.Id,"Inbound",(_,_) => false).Result);
+        Assert.Equal(Outcome.Denied,Policy.Inspect(all,packet,interfacePolicy.Id,"Inbound",Member).Result);
+        Assert.Equal("nic-block",Policy.Evaluate(all,packet,destinationNic:interfacePolicy.Id).Layers![3].Rule);
+    }
+
+    [Fact]
+    public void NetworkPracticeLongestPrefixThenUserWins()
+    {
+        var network = new NetworkResource { IsVnet=true };
+        network.Spaces.Add(new AddressSpace { Prefix="10.0.0.0/16" });
+        var routes = NetworkExam.Routes(network,[network],[
+            NetworkExam.User("sink","10.0.0.0/16","None",null),
+            NetworkExam.User("filter","10.0.2.0/24","Virtual appliance","10.0.1.5")]).ToList();
+        Assert.Equal("10.0.1.5",NetworkExam.Select(routes,"10.0.2.8").Address);
+        Assert.Equal("sink",NetworkExam.Select(routes,"10.0.3.8").Name);
+        Assert.Equal("Internet",NetworkExam.Select(routes,"8.8.8.8").Hop);
+        Assert.Throws<NetworkError>(() => NetworkExam.User("bad","10.0.0.3/24","None",null));
+    }
+
+    [Fact]
+    public void NetworkPracticeDedicatedBastionRequiresReservedCapacity()
+    {
+        var subnet = new Subnet { Name="AzureBastionSubnet",Prefix="10.0.0.0/26" };
+        NetworkExam.Bastion("Standard",subnet,true);
+        Assert.Throws<NetworkError>(() => NetworkExam.Bastion("Basic",subnet,false));
+        subnet.Prefix="10.0.0.0/27";
+        Assert.Throws<NetworkError>(() => NetworkExam.Bastion("Premium",subnet,true));
+    }
+
+    [Fact]
+    public async Task NetworkPracticeZoneRequiresRemovingLinksBeforeDeletion()
+    {
+        await using var db = Open();
+        var network = await Service(db).Create(await Setup(db));
+        var zone = new PracticeRow { Id=Guid.NewGuid(), NetworkId=network.Id, Kind="PrivateZone", Name="example.test" };
+        var link = new PracticeRow { Id=Guid.NewGuid(), NetworkId=network.Id, Owner=zone.Id, Kind="Link", Name="client" };
+        await using (var writer = await db.Database.BeginTransactionAsync())
+        {
+            await NetworkPracticeStore.Save(db,zone,false);
+            await NetworkPracticeStore.Save(db,link,false);
+            await writer.CommitAsync();
+        }
+        await using var fresh = Open();
+        Assert.Contains(await NetworkPracticeStore.Read(fresh),r => r.Owner == zone.Id);
+        await using var transaction = await fresh.Database.BeginTransactionAsync();
+        await Assert.ThrowsAsync<Microsoft.Data.Sqlite.SqliteException>(() => NetworkPracticeStore.Save(fresh,zone,true));
+        await NetworkPracticeStore.Save(fresh,link,true);
+        await NetworkPracticeStore.Save(fresh,zone,true);
+        await transaction.CommitAsync();
+    }
+
+    [Fact]
+    public async Task NetworkPracticeAssociationSurvivesReopenAndRestrictsDeletion()
+    {
+        await using var db = Open();
+        var request = await Setup(db);
+        var network = await Service(db).Create(request);
+        var table = new PracticeRow { Id=Guid.NewGuid(),NetworkId=network.Id,Kind="Table",Name="edge" };
+        var link = new PracticeRow { Id=Guid.NewGuid(),NetworkId=network.Id,Kind="Association",Owner=table.Id,
+            SubnetId=network.Subnets[0].Id,Name=network.Subnets[0].Name };
+        await using (var writer = await db.Database.BeginTransactionAsync())
+        {
+            await NetworkPracticeStore.Save(db,table,false);
+            await NetworkPracticeStore.Save(db,link,false);
+            await writer.CommitAsync();
+        }
+        await using var fresh = Open();
+        var rows = await NetworkPracticeStore.Read(fresh);
+        Assert.Equal(table.Id,rows.Single(r => r.SubnetId == link.SubnetId).Owner);
+        await using var tx = await fresh.Database.BeginTransactionAsync();
+        await Assert.ThrowsAsync<Microsoft.Data.Sqlite.SqliteException>(() => NetworkPracticeStore.Save(fresh,table,true));
+        await NetworkPracticeStore.Save(fresh,link,true);
+        await NetworkPracticeStore.Save(fresh,table,true);
+        await tx.CommitAsync();
+        Assert.Empty(await NetworkPracticeStore.Read(fresh));
+    }
+
+    private static (NetworkWatcherModel Page,NetworkResource Net,Nic Client) Practice()
+    {
+        var page = new NetworkWatcherModel(null!,null!);
+        var net = new NetworkResource { IsVnet = true };
+        net.Spaces.Add(new AddressSpace { Prefix = "10.1.0.0/16" });
+        var subnet = new Subnet { Prefix = "10.1.0.0/24" };
+        net.Subnets.Add(subnet);
+        page.All.Add(net);
+        var vm = new VirtualMachine();
+        var client = new Nic { ParentId = vm.Id, SubnetId = subnet.Id, PrivateIp = "10.1.0.4" };
+        page.Assets.AddRange([vm,client]);
+        return (page,net,client);
+    }
+
+    [Fact]
+    public async Task NetworkPracticeZoneGroupProtectsOwnersAndLeavesManualRecords()
+    {
+        await using var db = Open();
+        var network = await Service(db).Create(await Setup(db));
+        var page = new NetworkWatcherModel(db,null!);
+        var zone = new PracticeRow { Id = Guid.NewGuid(), NetworkId = network.Id, Kind = "PrivateZone", Name = "privatelink.blob.core.windows.net" };
+        var endpoint = new PracticeRow { Id = Guid.NewGuid(), NetworkId = network.Id, Kind = "Endpoint", Name = "pe",
+            Settings = JsonSerializer.Serialize(new NetworkWatcherModel.Endpoint("blob","10.1.0.7","Pending")) };
+        var manual = new PracticeRow { Id = Guid.NewGuid(), NetworkId = network.Id, Kind = "Record", Owner = zone.Id,
+            Name = "manual/A", Settings = JsonSerializer.Serialize(new ZoneRecord("A","10.1.0.8",60)) };
+        page.Rows.AddRange([zone,endpoint,manual]);
+        Assert.Throws<NetworkError>(() => page.CreateManagedRecord(endpoint,zone,"manual"));
+        var record = page.CreateManagedRecord(endpoint,zone,"demo");
+        Assert.Equal("10.1.0.7",record.Read<ZoneRecord>().Value);
+        await using var writer = await db.Database.BeginTransactionAsync();
+        foreach (var row in new[] { zone,endpoint,manual,record }) await NetworkPracticeStore.Save(db,row,false);
+        await Assert.ThrowsAsync<Microsoft.Data.Sqlite.SqliteException>(() => NetworkPracticeStore.Save(db,endpoint,true));
+        await NetworkPracticeStore.Save(db,record,true);
+        await NetworkPracticeStore.Save(db,endpoint,true);
+        Assert.Contains(await NetworkPracticeStore.Read(db),r => r.Id == manual.Id);
+    }
+
+    [Fact]
+    public void NetworkPracticePublicAliasAndLinkedPrivateOverride()
+    {
+        var (page,net,client) = Practice();
+        var zone = new PracticeRow { Id = Guid.NewGuid(), Kind = "PublicZone", Name = "lab.test" };
+        var shadow = new PracticeRow { Id = Guid.NewGuid(), Kind = "PrivateZone", Name = zone.Name };
+        page.Rows.AddRange([zone,shadow]);
+        void Add(PracticeRow parent,string name,string type,string value) => page.Rows.Add(new PracticeRow {
+            Kind = "Record", Owner = parent.Id, Name = name + "/" + type,
+            Settings = JsonSerializer.Serialize(new ZoneRecord(type,value,60))
+        });
+        Add(zone,"alias","CNAME","web.lab.test");
+        Add(zone,"web","AAAA","2001:db8::1");
+        Add(zone,"web","A","192.0.2.4");
+        Add(shadow,"web","A","10.1.0.7");
+        page.Troubleshoot(client,"alias.lab.test",null,"AAAA");
+        Assert.Contains("2001:db8::1",string.Join(" ",page.Output));
+        page.Troubleshoot(client,"web.lab.test",null);
+        Assert.Contains("192.0.2.4",string.Join(" ",page.Output));
+        page.Rows.Add(new PracticeRow { Kind = "Link", NetworkId = net.Id, Owner = shadow.Id });
+        page.Output.Clear();
+        page.Troubleshoot(client,"web.lab.test",null);
+        Assert.Contains("10.1.0.7",string.Join(" ",page.Output));
+        page.Troubleshoot(client,"alias.lab.test",null);
+        Assert.Contains("NXDOMAIN",string.Join(" ",page.Output));
+    }
+
+    [Fact]
+    public void NetworkPracticeMonitorRechecksApprovalAndEndpointPolicy()
+    {
+        var (page,net,client) = Practice();
+        var account = new StorageAccount { Name = "demo" };
+        account.Settings.PublicAccess = "Disabled";
+        page.Assets.Add(account);
+        var zone = new PracticeRow { Id = Guid.NewGuid(), Kind = "PrivateZone", Name = "privatelink.file.core.windows.net", NetworkId = net.Id };
+        var destination = new Subnet { Prefix = "10.1.1.0/24" };
+        net.Subnets.Add(destination);
+        var endpoint = new PracticeRow { Id = Guid.NewGuid(), Kind = "Endpoint", NetworkId = net.Id, SubnetId = destination.Id,
+            Asset = account.Id, Settings = JsonSerializer.Serialize(new NetworkWatcherModel.Endpoint("file","10.1.1.5","Pending")) };
+        var table = Guid.NewGuid();
+        var monitor = new PracticeRow { NetworkId = net.Id, Asset = client.Id,
+            Settings = JsonSerializer.Serialize(new NetworkWatcherModel.Check("demo.file.core.windows.net",445,"")) };
+        page.Rows.AddRange([zone,endpoint,page.CreateManagedRecord(endpoint,zone,"demo"),
+            new PracticeRow { Kind = "Link", NetworkId = net.Id, Owner = zone.Id },
+            new PracticeRow { Kind = "Association", SubnetId = client.SubnetId, Owner = table },
+            new PracticeRow { Kind = "Route", Owner = table, Settings = JsonSerializer.Serialize(NetworkExam.User("drop","10.1.1.5/32","None",null)) }]);
+        string Run()
+        {
+            page.Output.Clear();
+            page.RunMonitor(monitor);
+            return monitor.Read<NetworkWatcherModel.Check>().Result;
+        }
+        var link = page.Of("Link").Single();
+        page.Rows.Remove(link);
+        Assert.Contains("Denied",Run());
+        page.Rows.Add(link);
+        Assert.Contains("Pending",Run());
+        endpoint.Settings = JsonSerializer.Serialize(endpoint.Read<NetworkWatcherModel.Endpoint>() with { Status = "Approved" });
+        Assert.Contains("TCP 445",Run());
+        page.Rows.Add(new PracticeRow { Kind = "EndpointPolicies", SubnetId = destination.Id, Settings = "Enabled" });
+        Assert.Contains("None",Run());
+        var security = new NetworkResource();
+        security.Rules.Add(new SecurityRule { Name = "deny-file", DestinationPorts = "445", Action = "Deny" });
+        page.All.Add(security);
+        destination.NsgId = security.Id;
+        page.Of("EndpointPolicies").Single().Settings = "NetworkSecurityGroupEnabled";
+        Assert.Contains("Denied",Run());
+        page.Of("EndpointPolicies").Single().Settings = "Disabled";
+        Assert.Contains("TCP 445",Run());
+    }
+
+    [Fact]
+    public void NetworkPracticeProbeAndClientUseDifferentPortsAndSources()
+    {
+        var (page,net,client) = Practice();
+        var vm = new VirtualMachine();
+        var nsg = new NetworkResource();
+        nsg.Rules.AddRange(Policy.Defaults());
+        var backend = new Nic { SubnetId = client.SubnetId, ParentId = vm.Id, PrivateIp = "10.1.0.6", NsgId = nsg.Id };
+        page.Assets.AddRange([vm,backend]);
+        page.All.Add(nsg);
+        var front = new PracticeRow { Id = Guid.NewGuid(), Kind = "InternalFront", NetworkId = net.Id, SubnetId = client.SubnetId,
+            Settings = JsonSerializer.Serialize(new NetworkWatcherModel.Front("10.1.0.9",80,80,8080,"None")) };
+        var member = new PracticeRow { Kind = "Backend", Owner = front.Id, Asset = backend.Id, Name = "Healthy/" + backend.Id };
+        page.Rows.AddRange([front,member]);
+        string Run()
+        {
+            page.Output.Clear();
+            page.Troubleshoot(client,"10.1.0.9",80);
+            return string.Join(" ",page.Output);
+        }
+        var deny = new SecurityRule { Name = "deny-probe", Source = "AzureLoadBalancer", DestinationPorts = "8080", Action = "Deny" };
+        nsg.Rules.Add(deny);
+        Assert.Contains("probe blocked",Run());
+        Assert.DoesNotContain("10.1.0.4 → 10.1.0.6:80",Run());
+        nsg.Rules.Remove(deny);
+        Assert.Contains("10.1.0.4 → 10.1.0.6:80",Run());
+        var clientDeny = new SecurityRule { Name = "deny-client", Source = client.PrivateIp, DestinationPorts = "80", Action = "Deny" };
+        nsg.Rules.Add(clientDeny);
+        var result = Run();
+        Assert.Contains(backend.PrivateIp + ":8080",result);
+        Assert.Contains(backend.PrivateIp + ":80 · Denied",result);
+        nsg.Rules.Remove(clientDeny);
+        member.Name = "Unhealthy/" + backend.Id;
+        Assert.Contains("unhealthy",Run());
+        member.Name = "Healthy/" + backend.Id;
+        vm.Power = "Stopped";
+        Assert.Contains("stopped",Run());
     }
 }

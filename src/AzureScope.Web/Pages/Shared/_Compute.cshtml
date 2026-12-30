@@ -21,7 +21,11 @@
 @if(Model.Error!=null){<p role="alert" class="availability validation-error">@Model.Error</p>}
 @if(tab=="Delete"){
     <p>Confirm deletion of <strong>@r.Name</strong>. This cannot be undone.</p>
+    @if(r is VmScaleSet){
+        <p>Deleting the set also deletes all model instances, OS disks and NICs. Remove external links first.</p>
+    }
     @if(r is VirtualMachine){
+        @if(Inventory.Operator){<label><input asp-for="Input.RetainDependencies"/> Retain all disks, interfaces and public addresses instead of applying the defaults below</label>}
         <table><thead><tr><th>Resource</th><th>Type</th><th>Action</th></tr></thead><tbody>
         @foreach(var c in children){
             <tr><td>@c.Name</td><td>@c.Type</td><td>@(c.DeleteWithVm?"Delete":"Retain")</td></tr>
@@ -44,12 +48,47 @@ else if(tab=="Activity log"){
 else if(tab=="Deployments"){
     @foreach(var d in Model.Deployments){<p>@d.Name · @d.ProvisioningState · @d.TimestampUtc.ToString("u")</p>}
 }
+else if(r is Hosting){
+    <partial name="_Hosting" model="Model"/>
+}
+else if(r is VmScaleSet){
+    <partial name="_ScaleSet" model="Model"/>
+}
+else if(r is VirtualMachine hostVm && tab=="Configuration"){
+    <h2>Encryption at host</h2>
+    <p>Server-side encryption with platform-managed keys protects managed disks by default. Encryption at host adds host caches and temporary disks. The lab stores a configuration flag only.</p>
+    <p>@hostVm.Size · @(ComputeService.HostEligible(hostVm.Size) ? "Supported in this lab" : "Resize to a supported Dsv5 or Esv5 size")</p>
+    <label><input asp-for="Input.EncryptionAtHost"/> Encryption at host</label>
+    <button name="action" value="HostEncryption" disabled="@(!Inventory.Operator || hostVm.Power != ComputeService.Free)">Save</button>
+    <p>Deallocate before editing and start to reallocate. Training Operator required.</p>
+}
+else if(r is VirtualMachine moving && tab=="Move"){
+    <h2>Move to another resource group or subscription</h2>
+    <p>Training Operator · Deallocate first in this lab. The region stays @moving.Location. Select an enabled destination in the same directory.</p>
+    <label>Destination resource group<select asp-for="Input.DestinationGroup"><option value="">Select destination</option>
+    @foreach(var dest in Model.Destinations.Where(g=>g.Id!=r.GroupId)){<option value="@dest.Id">@dest.Name · @dest.SubscriptionId</option>}</select></label>
+    <h3>Resources to move</h3>
+    <p>@moving.Name · @moving.Type</p>
+    @foreach(var part in children){<p>@part.Name · @part.Type · @part.Group.Name</p>}
+    @foreach(var adapter in children.OfType<Nic>()){
+        var linkedNetwork = Model.Networks.FirstOrDefault(n => n.Subnets.Any(s=>s.Id==adapter.SubnetId));
+        <p>@linkedNetwork?.Name · @Model.Items.FirstOrDefault(x=>x.Id==adapter.PublicId)?.Name · @Model.Networks.FirstOrDefault(n=>n.Id==adapter.NsgId)?.Name</p>
+    }
+    <p>Group move includes same-group disks, interfaces and associated public addresses. Subscription move also requires a dedicated VNet and its security groups in the source group. Disassociate public addresses and remove peering first. Resource IDs and inherited permissions change.</p>
+    <label><input asp-for="Input.IncludeDependencies"/> Include required dependencies</label>
+    <label>Confirm virtual machine name<input asp-for="Input.Confirm"/></label>
+    <button name="action" value="Move" disabled="@(!Inventory.Operator)">Validate + move</button>
+}
 else if(r is StorageAccount){
     <partial name="_Storage" model="Model"/>
 }
 else if(tab is "Overview" or "Properties" or "Availability + scaling"){
     @if(tab=="Overview"){
         <div class="command-bar">
+        @if(Inventory.Operator && r is VirtualMachine){
+            <a href="/services/bastion">Bastion</a>
+            <a href="/services/network-watcher">Connection troubleshoot</a>
+        }
         @if(r is VirtualMachine machine){
         if(!seePower || machine.Power!="Running"){<button name="action" value="Start" disabled="@(!await Inventory.Can(r.Id, ApplicationOperations.Primary("Compute", "Start")!))">▷ Start</button>}
         if(!seePower || machine.Power=="Running"){<button name="action" value="Restart" disabled="@(!await Inventory.Can(r.Id, ApplicationOperations.Primary("Compute", "Restart")!))" data-confirm="Restart this virtual machine?">↻ Restart</button>}
@@ -72,10 +111,25 @@ else if(tab is "Overview" or "Properties" or "Availability + scaling"){
         <dt>Computer name</dt><dd>@v.Name</dd>
         <dt>Size</dt><dd><a href="@Model.Tab("Size")">@v.Size</a></dd>
         <dt>Security type</dt><dd>Standard · x64 Gen2</dd>
+        <dt>Encryption at host</dt><dd>@(v.EncryptionAtHost ? "Enabled" : "Disabled") · <a href="@Model.Tab("Configuration")">Configure</a></dd>
+        @if(owner is AvailabilitySet placement){
+            var ordered = Model.Items.OfType<VirtualMachine>().Where(a=>a.ParentId==placement.Id).OrderBy(a=>a.CreatedUtc).ThenBy(a=>a.Id).ToList();
+            var slot = ordered.FindIndex(a=>a.Id==v.Id);
+            <dt>Training placement</dt><dd>Fault domain @(slot % placement.FaultDomains) · Update domain @(slot % placement.UpdateDomains) · illustrative rotation</dd>
+        }
+        <dt>Placement</dt><dd>@(owner?.Name ?? (v.Zone == 0 ? "Regional" : "Zone " + v.Zone))</dd>
+        @if(Inventory.Operator && owner == null){<dt>Resource group</dt><dd><a href="@Model.Tab("Move")">Move</a></dd>}
         <dt>Authentication</dt><dd>@v.Authentication · simulation only</dd>
     }
     @if(owner!=null){<dt>@owner.Type</dt><dd><a href="@owner.Route">@owner.Name</a></dd>}
+    @if(r is DiskSnapshot snapshot){
+        <dt>Source disk</dt><dd>@snapshot.SourceArmId</dd>
+        <dt>Size</dt><dd>@snapshot.CapacityGiB GiB · @(snapshot.OperatingSystem ?? "Data")</dd>
+        <dt>Encryption</dt><dd>Platform-managed key</dd>
+        @if(Inventory.Operator){<dt>Recovery</dt><dd><a href="/compute/create/disks?source=@r.Id">Create disk</a></dd>}
+    }
     @if(r is ManagedDisk disk){
+        @if(Inventory.Operator){<dt>Recovery</dt><dd><a href="/compute/create/snapshots?source=@r.Id">Create snapshot</a></dd>}
         <dt>Disk state</dt><dd>@(r.ParentId==null?"Unattached":"Attached")</dd>
         <dt>Size</dt><dd>@disk.GiB GiB · @disk.Storage</dd>
         <dt>OS type</dt><dd>@(disk.Os??"Data disk")</dd>
@@ -93,6 +147,7 @@ else if(tab is "Overview" or "Properties" or "Availability + scaling"){
         <dt>Associated to</dt><dd>@if(associated!=null){<a href="@associated.Route">@associated.Name</a>}else{<span>None</span>}</dd>
     }
     @if(r is AvailabilitySet av){
+        <dt>Membership</dt><dd><a href="/compute/create/virtual-machines?source=@av.Id">Create a virtual machine in this set</a></dd>
         <dt>Fault domains</dt><dd>@av.FaultDomains</dd><dt>Update domains</dt><dd>@av.UpdateDomains</dd>
         <dt>Managed disks</dt><dd>Yes</dd><dt>Virtual machines</dt><dd>@children.Count</dd>
     }
@@ -107,6 +162,9 @@ else if(tab=="Virtual machines"){
     <p>Fault domains separate shared infrastructure failure risks. Update domains group machines for planned restarts. Placement is logical only.</p>
 }
 else if(tab=="Size"){
+    <p>Deallocate for the offline resize exercise. Other sizes may be available after Azure reallocates a VM. The catalog validates local temporary disk capability, acceleration, encryption support and attached device limits.</p>
+    @if(owner is VmScaleSet modelSet){<p>Orchestration mode · @modelSet.Profile.Mode. Uniform uses a common size. Only Flexible supports individual resizing in this lab.</p>}
+
     <p>Deallocate before resizing in this training profile. Real capacity and pricing are unavailable.</p>
     <input type="search" id="size-search" placeholder="Search by size" aria-label="Search by size"/>
     <table><thead><tr><th>VM size</th><th>vCPUs</th><th>Memory (GiB)</th><th>Data disks</th><th>NICs</th></tr></thead><tbody>
@@ -121,12 +179,27 @@ else if(tab=="Disks"){
         <tr><td>@(d.Lun?.ToString()??"OS")</td><td><a href="@d.Route">@d.Name</a></td><td>@d.GiB</td><td>@d.Storage</td><td>@d.Cache</td><td>@(d.DeleteWithVm?"Yes":"No")</td>
         <td>@if(d.Os==null){<button name="action" value="DetachDisk" disabled="@(!Inventory.Operator)" data-target="@d.Id" data-confirm="Detach this disk and retain it?">Detach</button>}</td></tr>
     }</tbody></table>
+    @if(Inventory.Operator && r is VirtualMachine recoveryVm && owner is not VmScaleSet){
+        <h3>Swap OS disk</h3>
+        <label>OS disk<select name="Input.ReplacementDisk"><option value="">Choose an unattached disk</option>
+            @foreach(var spare in compatible.OfType<ManagedDisk>().Where(x=>x.ParentId==null && x.Os!=null)){
+                <option value="@spare.Id">@spare.Name · @spare.Os · @spare.GiB GiB · zone @spare.Zone</option>
+            }
+        </select></label>
+        <label><input asp-for="Input.DeleteOs"/> Delete replacement disk with VM</label>
+        <button name="action" value="SwapOs" disabled="@(recoveryVm.Power!=ComputeService.Free)">Swap OS disk</button>
+        <p>Deallocate first. The previous OS disk is retained.</p>
+    }
     <h3>Data disks</h3><partial name="_DataDisk" model="data"/><button name="action" value="AttachDisk" disabled="@(!Inventory.Operator)" title="@(!Inventory.Operator ? "Linked disk permissions require Training Operator." : null)" class="primary">Save</button>
 }
 else if(tab=="Size + performance"){
     <p>Current size · @(((ManagedDisk)r).GiB) GiB. Deallocate the attached VM first. Expanding the managed disk does not extend the guest filesystem.</p>
     <label>Custom disk size (GiB)<input asp-for="Input.GiB"/></label>
     <button class="primary" name="action" value="Expand" disabled="@(!await Inventory.Can(r.Id, ApplicationOperations.Primary("Compute", "Expand")!))" data-confirm="Expand this disk? Shrinking is unsupported.">Resize</button>
+    @if(Inventory.Operator && r is ManagedDisk { Os:null, ParentId:not null }){
+        <label>Host caching<select asp-for="Input.Cache"><option>None</option><option>Read-only</option><option>Read/write</option></select></label>
+        <button name="action" value="Caching">Save caching</button>
+    }
 }
 else if(tab=="Networking"){
     <table><thead><tr><th>Network interface</th><th>Private IP</th><th>Type</th><th></th></tr></thead><tbody>
@@ -180,3 +253,7 @@ else if(tab=="Effective security rules"){
     }
 }
 </form>
+
+@if(Inventory.Operator && r is Nic or VirtualMachine){
+    <p><a href="/network-watcher">Network Watcher · Effective security rules and effective routes</a></p>
+}

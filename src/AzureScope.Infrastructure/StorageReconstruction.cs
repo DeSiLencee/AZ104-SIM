@@ -20,47 +20,112 @@ public sealed partial class StoragePolicies
     private static InvalidDataException Incomplete() =>
         new("The regional image is incomplete or incompatible. Review the primary before synchronizing again.");
 
-    private async Task<ImageData> ReadImage(StorageImage image)
+    private static ImageData ReadManifest(StorageImage image)
     {
         if (!ValidImage(image)) throw Incomplete();
         ImageData data;
         try
         {
-            data = JsonSerializer.Deserialize<ImageData>(image.Manifest) ?? throw Incomplete();
+            using var json = JsonDocument.Parse(image.Manifest);
+            var root = json.RootElement;
+            static JsonElement[] Rows(JsonElement root, string name)
+            {
+                if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty(name,out var rows) ||
+                    rows.ValueKind != JsonValueKind.Array) throw Incomplete();
+                return rows.EnumerateArray().ToArray();
+            }
+            static bool Has(JsonElement row, params string[] fields) => row.ValueKind == JsonValueKind.Object &&
+                fields.All(f => row.TryGetProperty(f,out _));
+            if (Rows(root,"Collections").Any(c => !Has(c,"Id","AccountId","ServiceId","Files","Name","Created",
+                    "Version","Protocol","Access","QuotaBytes","Metadata","Expires","HoldTag")) ||
+                Rows(root,"Views").Any(v => !Has(v,"Id","CollectionId","Kind","Created")))
+                throw Incomplete();
+            var raw = Rows(root,"Entries");
+            if (raw.Any(e => !Has(e,"Id","CollectionId","ViewId","Path","PathKey","PayloadId","Expires")))
+                throw Incomplete();
+            data = root.Deserialize<ImageData>() ?? throw Incomplete();
+            if (data.Entries == null || data.Entries.Length != raw.Length || data.Entries.Any(e => e is null)) throw Incomplete();
+            for (var index = 0; index < raw.Length; index++)
+                if (!Has(raw[index],"ObjectId","Version","Created","Modified","Metadata","ContentType","Length","Tier","PendingTier","Versioned"))
+                    data.IncompleteEntries.Add(data.Entries[index].Id);
         }
         catch (JsonException) { throw Incomplete(); }
         if (data is not { Collections: not null, Views: not null, Entries: not null, Tags: not null })
             throw Incomplete();
+        if (data.Collections.Any(c => c is null) || data.Views.Any(v => v is null) ||
+            data.Entries.Any(e => e is null) || data.Tags.Any(t => t is null)) throw Incomplete();
         var collections = data.Collections.Select(c => c.Id).ToHashSet();
         var views = data.Views.Select(v => (v.CollectionId,v.Id)).ToHashSet();
         var entries = data.Entries.Select(e => e.Id).ToHashSet();
         if (collections.Count != data.Collections.Length || views.Count != data.Views.Length ||
             entries.Count != data.Entries.Length ||
-            data.Collections.Any(c => c.AccountId != image.AccountId || !views.Contains((c.Id,c.Id))) ||
+            data.Collections.Any(c => c.Id == Guid.Empty || c.ServiceId == Guid.Empty || c.AccountId != image.AccountId || !views.Contains((c.Id,c.Id))) ||
             data.Views.Any(v => !collections.Contains(v.CollectionId)) ||
-            data.Entries.Any(e => !views.Contains((e.CollectionId,e.ViewId)) || e.Length < 0 ||
+            data.Entries.Any(e => e.Id == Guid.Empty || string.IsNullOrEmpty(e.Path) || e.PathKey == null || !views.Contains((e.CollectionId,e.ViewId)) || e.Length < 0 ||
                 e.PayloadId == null && e.Length != 0 || e.PendingTier != null || e.Tier == "Archive") ||
             data.Tags.Any(t => !entries.Contains(t.EntryId)))
             throw Incomplete();
 
+        var byId = data.Collections.ToDictionary(c => c.Id);
+        var paths = data.Entries.ToLookup(e => (e.CollectionId,e.ViewId,e.PathKey));
+        foreach (var e in data.Entries)
+        {
+            var files = byId[e.CollectionId].Files;
+            try
+            {
+                var key = ValidateCopyPath(e.Path,files,data.Hierarchical);
+                if (key != e.PathKey || paths[(e.CollectionId,e.ViewId,key)].Count() != 1 ||
+                    e.PayloadId == Guid.Empty || e.ObjectId == Guid.Empty || e.Version == Guid.Empty ||
+                    string.IsNullOrWhiteSpace(e.Metadata) || string.IsNullOrEmpty(e.ContentType) ||
+                    !files && !data.Hierarchical && e.PayloadId == null)
+                    data.IncompleteEntries.Add(e.Id);
+                StorageNames.ParseMetadata(e.Metadata);
+                if ((files || data.Hierarchical) && key.LastIndexOf('/') is var slash && slash >= 0 &&
+                    !paths[(e.CollectionId,e.ViewId,key[..slash])].Any(parent => parent.PayloadId == null))
+                    data.IncompleteEntries.Add(e.Id);
+            }
+            catch (InvalidDataException) { data.IncompleteEntries.Add(e.Id); }
+        }
+        return data;
+    }
+
+    private async Task<ImageData> ReadImage(StorageImage image)
+    {
+        var data = ReadManifest(image);
+        if (data.IncompleteEntries.Count != 0) throw Incomplete();
+        await ValidatePins(image,data,data.Entries);
+        return data;
+    }
+
+    private async Task<Dictionary<(Guid,Guid),long>> PinLengths(StorageImage image)
+    {
         // Validate ownership and size before streaming checksum checks. A detached generation must have its own image pin.
         var references = await db.Database.SqlQuery<GuidPayload>($"""
-            SELECT p.CollectionId,p.PayloadId,b.Length FROM StoragePins p
-            JOIN StoragePayloads b ON b.CollectionId=p.CollectionId AND b.Id=p.PayloadId
+            SELECT p.CollectionId,p.PayloadId,COALESCE(b.Length,-1) AS Length FROM StoragePins p
+            LEFT JOIN StoragePayloads b ON b.CollectionId=p.CollectionId AND b.Id=p.PayloadId
             JOIN StorageCollections c ON c.Id=p.CollectionId
             WHERE p.ImageId={image.Id} AND c.AccountId={image.AccountId}
             UNION ALL
-            SELECT p.CollectionId,p.PayloadId,b.Length FROM StorageVaultPins p
-            JOIN StorageVault b ON b.CollectionId=p.CollectionId AND b.PayloadId=p.PayloadId
+            SELECT p.CollectionId,p.PayloadId,COALESCE(b.Length,-1) AS Length FROM StorageVaultPins p
+            LEFT JOIN StorageVault b ON b.CollectionId=p.CollectionId AND b.PayloadId=p.PayloadId
             WHERE p.ImageId={image.Id} AND NOT EXISTS(SELECT 1 FROM StorageCollections c WHERE c.Id=p.CollectionId)
             """).ToListAsync();
-        var lengths = references.ToDictionary(p => (p.CollectionId,p.PayloadId),p => p.Length);
-        if (data.Entries.Any(e => e.PayloadId is Guid id &&
-            (!lengths.TryGetValue((e.CollectionId,id),out var size) || size != e.Length)))
-            throw Incomplete();
-        foreach (var entry in data.Entries.Where(e => e.PayloadId.HasValue).DistinctBy(e => (e.CollectionId,e.PayloadId)))
+        return references.ToDictionary(p => (p.CollectionId,p.PayloadId),p => p.Length);
+    }
+
+    private async Task ValidatePins(StorageImage image, ImageData data, IEnumerable<StorageEntry> selected)
+    {
+        var lengths = await PinLengths(image);
+        foreach (var entry in selected)
+        {
+            if (entry.PayloadId is not Guid id) continue;
+            if (!lengths.TryGetValue((entry.CollectionId,id),out var size))
+                throw new InvalidDataException("The image lacks the required payload reference.");
+            if (size < 0) throw new InvalidDataException("The physical payload is missing.");
+            if (size != entry.Length) throw new InvalidDataException("The retained payload length is invalid.");
+        }
+        foreach (var entry in selected.Where(e => e.PayloadId.HasValue).DistinctBy(e => (e.CollectionId,e.PayloadId)))
             await CheckedPayload(data,entry);
-        return data;
     }
 
     public sealed class GuidPayload
@@ -75,8 +140,8 @@ public sealed partial class StoragePolicies
         var account = replica.AccountId;
         var prior = await db.Set<StorageImage>().AsNoTracking()
             .SingleOrDefaultAsync(x => x.AccountId == account && !x.Safeguard);
-        // A pre-recovery image lacks the dirty interval baseline. Reinitialize from primary evidence.
-        if (prior?.Digest == null) return await CaptureImage(account);
+        if (prior?.Digest == null)
+            throw new InvalidDataException("The checkpoint lacks authenticated interval evidence. Rebuild explicitly from the current primary.");
         var old = await ReadImage(prior);
         var active = await db.Set<StorageCollection>().Where(c => c.AccountId == account).Select(c => c.Id).ToListAsync();
         var dirty = await db.Database.SqlQuery<Guid>($"""
@@ -102,6 +167,7 @@ public sealed partial class StoragePolicies
         var image = await db.Set<StorageImage>().AsNoTracking()
             .SingleAsync(x => x.AccountId == account.Id && !x.Safeguard);
         var saved = await ReadImage(image);
+        if (saved.Hierarchical != account.Settings.Hns) throw Incomplete();
         var primary = await CaptureImage(account.Id);
         var current = primary.Collections.ToDictionary(c => c.Id);
         var historical = saved.Collections.Select(c => c.Id).ToHashSet();
@@ -133,7 +199,13 @@ public sealed partial class StoragePolicies
             throw Incomplete();
         var direct = await db.Set<RoleAssignment>().AsNoTracking().Where(a => a.CollectionId.HasValue &&
             scope.Contains(a.CollectionId.Value)).OrderBy(a => a.Id).Select(a => new { a.Id,a.RoleId,a.PrincipalId,a.CollectionId }).ToArrayAsync();
-        var review = Fingerprint(JsonSerializer.Serialize(new { image.Id,image.Digest,replica.Cursor,primary,direct }));
+        var interval = await Availability(account.Id,replica.Cursor);
+        // Promotion restores an authenticated image. Bind evidence loss to the review even if
+        // primary content is unchanged. Pending promotion itself changes dependency counts.
+        var review = Fingerprint(JsonSerializer.Serialize(new {
+            image.Id,image.Digest,replica.Cursor,primary,direct,interval.Start,interval.Boundary,
+            interval.State,interval.Recorded,interval.Retired,interval.Missing
+        }));
         return new(saved,current.Keys.Except(historical).ToArray(),missing,review);
     }
 

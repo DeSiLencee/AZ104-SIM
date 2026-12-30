@@ -15,6 +15,9 @@
         <button class="primary" name="action" value="GeoReplication" disabled="@(!await Inventory.Can(r.Id,r.Provider+"/write"))">Save</button>
         <a href="@Model.Tab(tab)">Discard</a>
     }
+    @if(a is { Hns: true, Sftp: false, Nfs: false, Performance: "Standard", Kind: "StorageV2", Redundancy: "GRS" or "GZRS" or "LRS" }){
+        <a href="@(r.Route + "/policies/secondary")">Geo-replication and recovery (simulation)</a>
+    }
     @if(a is { Hns: false, Performance: "Standard", Kind: "StorageV2", Redundancy: "LRS" or "GRS" or "ZRS" or "GZRS" }){
         <a href="@(r.Route + "/policies/secondary")">Geo-replication and conversion</a>
     }
@@ -70,6 +73,7 @@ else if(tab=="Networking"){
 }
 else if(tab=="Encryption"){
     <p>Encryption type · Microsoft-managed keys</p>
+    <a href="@(r.Route + "/practice/encryption")">Customer-managed keys exercise</a>
     <p>Infrastructure encryption · @(a.Infrastructure?"Enabled":"Disabled") (creation only)</p>
 }
 else if(tab=="Data protection"){

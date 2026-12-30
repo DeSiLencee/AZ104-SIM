@@ -9,6 +9,9 @@
     @if(Model.PendingEvents is long pending){
         <p>Local journal events since synchronization · @pending. This count excludes collection changes.</p>
     }
+    @if(Model.JournalInterval is { } interval){
+        <p>Journal since checkpoint (simulation) · @interval.State · recording began at @interval.Start · committed through @interval.Boundary</p>
+    }
     <p>Secondary location · @(Model.Account.Settings.Redundancy is "GRS" or "GZRS" ? AzureScope.Infrastructure.StoragePolicies.Pair(Model.Account.Location) : "Unavailable")</p>
     <p role="status">@TempData["Retention"]</p>
     @if(Model.Retention is { } preview){
@@ -16,14 +19,23 @@
         <p>@preview.At.ToString("u") · @preview.Eligible eligible · @preview.Protected within retention or awaiting delivery. Versions, snapshots and recovery images retain independent references.</p>
         <p>Excluded · @preview.Unexpired within retention · @preview.Recovery restore window · @preview.Delivery pending replication.</p>
         <p>Independent references on eligible feed events (may overlap) · @preview.Live live · @preview.Historical historical · @preview.Images regional · @preview.Offline safeguarded · @preview.Held held. Expiring visibility preserves those references.</p>
+        <p>@preview.ReclaimableBytes estimated reclaimable payload bytes · @preview.Removable historical events eligible for removal · @preview.EvidenceProtected events required by current dependencies.</p>
+        <p>Historical evidence dependencies (may overlap) · @preview.GeoEvidence geographic · @preview.RecoveryEvidence recovery · @preview.DeliveryEvidence object replication · @preview.PolicyEvidence hold or immutable retention.</p>
+        @if(preview.PendingPromotion){<p>Complete or cancel the pending failover before applying retention.</p>}
+        @if(preview.Intervals.Count > 0){
+            <details><summary>Eligible journal revisions (inclusive)</summary>
+                <ul>@foreach(var range in preview.Intervals){<li>@range.First – @range.Last</li>}</ul>
+            </details>
+        }
         <p>Journal records removed since recovery upgrade for current containers · @preview.Unavailable. Earlier coverage is unknown.</p>
         <form method="post">
             <input type="hidden" name="version" value="@Model.Account.Version"/>
+            <input type="hidden" name="retentionReview" value="@preview.Review"/>
             <input type="hidden" name="evaluatedTicks" value="@preview.At.Ticks"/>
             <input type="hidden" name="expected" value="@preview.Eligible"/>
             <input type="hidden" name="boundary" value="@preview.Boundary"/>
             <label><input required type="checkbox" name="confirm" value="true"/> Expire eligible feed records</label>
-            <button name="action" value="expire" disabled="@(preview.Eligible == 0)">Apply retention</button>
+            <button name="action" value="expire" disabled="@(preview.Eligible == 0 || preview.PendingPromotion)">Apply retention</button>
         </form></details>
     }
     @if(Model.Promotion is { } op){
@@ -36,7 +48,10 @@
                 <thead><tr><th>Time (UTC)</th><th>Action</th><th>Status</th><th>Location</th><th>Redundancy</th><th>Last sync</th><th>Caller</th><th>Correlation</th></tr></thead>
                 <tbody>
                 @foreach(var item in Model.History){
-                    <tr><td>@item.Recorded.ToString("u")</td><td>@item.Action</td><td>@item.Result</td>
+                    <tr><td>@item.Recorded.ToString("u")</td><td>@item.Action</td><td>@item.Result
+                        @if(item.SourceEntry != null){
+                            <div>@item.CopyPath · @item.Id · retry of @(item.RetryOf?.ToString() ?? "—")</div>
+                        }</td>
                         <td>@item.Origin → @item.Region</td><td>@item.Before → @item.After</td>
                         <td>@item.Synced?.ToString("u")</td><td>@item.Caller</td><td>@item.Correlation</td></tr>
                 }
@@ -46,26 +61,101 @@
         @if(Model.Operator){
             <p role="status">@TempData["RecoveryResult"]</p>
             <a href="?safeguards=true">Review offline safeguards (simulator only)</a>
-            @if(Context.Request.Query["safeguards"] == "true"){
+            @if(Context.Request.Query["safeguards"] == "true" || Model.Correction != null || Model.DirectoryReview != null || Model.PayloadReview != null){
+                <div asp-validation-summary="ModelOnly" role="alert"></div>
                 <h3>Protected copies · Training Operator only</h3>
-                <p>Copy one payload into a new private container or share. Files use the original leaf name. Current inherited access applies. The offline copy stays protected.</p>
+                @foreach(var reason in Model.Exclusions){
+                    <p role="status">@reason</p>
+                }
+                <p>Recover a live SMB or hierarchical namespace directory into a compatible collection in this account. Flat blob prefixes have no directory record. Holds, pending failover, existing names and capacity limits can block recovery.</p>
+                @if(Model.DirectoryReview is { } tree){
+                    <form method="post">
+                        <h4>Review directory copy (AzureScope simulator only)</h4>
+                        <p>Safeguard @tree.Image · failover @tree.Operation · source generation @tree.SourceGeneration / @tree.SourcePath</p>
+                        <p>@Model.Account.Name / @tree.Share / @tree.Root · @tree.Directories directories · @tree.Files files · @tree.Bytes logical bytes · @tree.PhysicalBytes additional payload bytes</p>
+                        @if(tree.ShareQuota){<p>Share quota @tree.QuotaGiB GiB · @tree.AvailableBytes bytes available before copy.</p>}
+                        <p>No conflicts or protection blocks detected. Current access applies.</p>
+                        <input type="hidden" name="version" value="@Model.Account.Version"/>
+                        <input type="hidden" name="checkpoint" value="@tree.Image"/>
+                        <input type="hidden" name="entry" value="@tree.Entry"/>
+                        <input type="hidden" name="name" value="@tree.Share"/>
+                        <input type="hidden" name="targetShare" value="@tree.DestinationGeneration"/>
+                        <input type="hidden" name="quotaGiB" value="@tree.QuotaGiB"/>
+                        <input type="hidden" name="parentDirectory" value="@tree.Parent"/>
+                        <input type="hidden" name="directoryName" value="@tree.Leaf"/>
+                        <input type="hidden" name="treeToken" value="@tree.Token"/>
+                        @if(tree.RetryOf is Guid retryId){<p>Retry of @retryId</p>}
+                        <label>Type copy <input required name="acknowledgment" pattern="copy"/></label>
+                        <label><input required type="checkbox" name="confirm" value="true"/> Confirm directory copy</label>
+                        <button name="action" value="copyTree">Copy directory</button>
+                        <a href="?safeguards=true">Discard</a>
+                    </form>
+                }
+                <p>Copy one payload into a compatible container or SMB share in this account. Files use the original leaf name. Current inherited access applies. The offline copy stays protected.</p>
+                @if(Model.PayloadReview is { } payload){
+                    <form method="post">
+                        <h4>Review payload copy (AzureScope simulator only)</h4>
+                        <p>Safeguard @payload.Image · failover @payload.Operation · source generation @payload.Generation</p>
+                        <p>@Model.Account.Name / @payload.Name / @payload.Path · @payload.Bytes logical bytes · @payload.PhysicalBytes additional payload bytes</p>
+                        @if(payload.Files){<p>Share quota · @payload.QuotaGiB GiB</p>}
+                        <input type="hidden" name="version" value="@Model.Account.Version"/>
+                        <input type="hidden" name="checkpoint" value="@payload.Image"/>
+                        <input type="hidden" name="entry" value="@payload.Entry"/>
+                        <input type="hidden" name="name" value="@payload.Name"/>
+                        <input type="hidden" name="quotaGiB" value="@payload.QuotaGiB"/>
+                        <input type="hidden" name="targetShare" value="@payload.Target"/>
+                        <input type="hidden" name="parentDirectory" value="@payload.Parent"/>
+                        <input type="hidden" name="directoryName" value="@payload.Leaf"/>
+                        <input type="hidden" name="treeToken" value="@payload.Token"/>
+                        <label>Type copy <input required name="acknowledgment" pattern="copy"/></label>
+                        <label><input required type="checkbox" name="confirm" value="true"/> Confirm simulator copy</label>
+                        @if(payload.RetryOf is Guid prior){<p>Retry of @prior</p>}
+                        <button name="action" value="copyProtected">Copy payload</button>
+                        <a href="?safeguards=true">Discard</a>
+                    </form>
+                }
                 <table>
                     <thead><tr><th>Created</th><th>Source</th><th>View</th><th>Bytes</th><th>Recovery destination</th></tr></thead>
                     <tbody>
                     @foreach(var row in Model.Offline){
+                        var input = Model.Correction is { } edit && edit.Image == row.Image && edit.Entry == row.Entry ? edit : null;
                         <tr><td>@row.Created.ToString("u")</td><td>@row.Collection / @row.Path</td><td>@row.View</td><td>@row.Length</td>
                         <td>
                         @if(row.Copied){
                             <span>Copied · protected copy retained</span>
+                        }else if(row.Directory){
+                            <form method="post">
+                                <input type="hidden" name="version" value="@Model.Account.Version"/>
+                                <input type="hidden" name="checkpoint" value="@row.Image"/>
+                                <input type="hidden" name="entry" value="@row.Entry"/>
+                                <label>Destination collection <select name="targetShare"><option value="">Create new collection</option>
+                                    @foreach(var share in Model.RecoveryDestinations.Where(c => c.Files == row.Files)){
+                                        <option value="@share.Id" selected="@(input?.Target == share.Id)">@share.Name</option>
+                                    }
+                                </select></label>
+                                <label>New collection name <input name="name" value="@input?.Name" maxlength="63"/></label>
+                                @if(row.Files){<label>New share quota (GiB) <input required type="number" name="quotaGiB" min="1" max="5120" value="@(input?.Quota ?? "1")"/></label>}
+                                <label>Parent directory in existing collection <input name="parentDirectory" value="@input?.Parent" maxlength="1024"/></label>
+                                <label>Directory name (defaults to original) <input name="directoryName" value="@input?.Leaf" maxlength="255"/></label>
+                                <button name="action" value="reviewTree">Review directory</button>
+                            </form>
                         }else{
                             <form method="post">
                                 <input type="hidden" name="version" value="@Model.Account.Version"/>
                                 <input type="hidden" name="checkpoint" value="@row.Image"/>
                                 <input type="hidden" name="entry" value="@row.Entry"/>
-                                <label>New @(row.Files ? "share" : "container") name <input required name="name" maxlength="63"/></label>
-                                <label>Type copy <input required name="acknowledgment" pattern="copy"/></label>
-                                <label><input required type="checkbox" name="confirm" value="true"/> Confirm simulator copy</label>
-                                <button name="action" value="copyProtected">Copy</button>
+                                @if(row.Files){
+                                    <label>New share quota (GiB) <input required type="number" name="quotaGiB" min="1" max="5120" value="@(input?.Quota ?? "1")"/></label>
+                                }
+                                <label>Destination collection <select name="targetShare"><option value="">Create new collection</option>
+                                    @foreach(var collection in Model.RecoveryDestinations.Where(c => c.Files == row.Files)){
+                                        <option value="@collection.Id" selected="@(input?.Target == collection.Id)">@collection.Name</option>
+                                    }
+                                </select></label>
+                                <label>Destination directory or blob prefix <input name="parentDirectory" value="@input?.Parent" maxlength="1024"/></label>
+                                <label>Destination object name (defaults to original) <input name="directoryName" value="@input?.Leaf" maxlength="1024"/></label>
+                                <label>New @(row.Files ? "share" : "container") name <input name="name" value="@input?.Name" maxlength="63"/></label>
+                                <button name="action" value="reviewPayload">Review payload</button>
                             </form>
                         }
                         </td></tr>
@@ -85,6 +175,7 @@
     }
     @if(Model.CanFailover && Model.Conversion?.State != "Pending"){
         <h2>Prepare for Customer-Managed failover</h2>
+        @if(Model.Account.Settings.Hns){<p>AzureScope simulation supports unplanned recovery only for this hierarchical namespace. Directory ACLs are unavailable.</p>}
         <p>Both regions must be available for planned failover. Resolve active conversions, object replication links, restore, offline tiers and immutability first. Planned failover also requires change feed off. The local promotion requires compatible access settings and quotas.</p>
         @if(Model.Account.Settings.Redundancy is "LRS" or "ZRS"){
             <p>Save a geo-redundant configuration and synchronize the new secondary before failback.</p>
@@ -105,7 +196,7 @@
                     <button name="action" value="complete">Complete @(Model.Promotion?.Mode) failover (simulation)</button>
                     <button name="action" value="abandon">Cancel local request</button>
                 }else{
-                    <button name="action" value="planned" disabled="@Model.Account.Settings.ChangeFeed">Request planned failover</button>
+                    <button name="action" value="planned" disabled="@(Model.Account.Settings.ChangeFeed || Model.Account.Settings.Hns)">Request planned failover</button>
                     <button name="action" value="unplanned">Request unplanned failover</button>
                 }
             </form>

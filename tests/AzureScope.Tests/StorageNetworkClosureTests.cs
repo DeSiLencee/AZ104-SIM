@@ -17,6 +17,149 @@ public sealed partial class GroupTests
     static ComputeService StorageCommands(AppDbContext context) =>
         new(new ComputeStore(context), new NetworkStore(context), new ManagementStore(context));
 
+    private async Task SetGovernance(Guid tenant, params Control[] controls)
+    {
+        var state = new GovernanceState();
+        state.Controls.AddRange(controls);
+        var row = await db.Set<GovernanceDocument>().FindAsync(tenant);
+        if (row == null)
+        {
+            row = new GovernanceDocument { Id = tenant };
+            db.Add(row);
+        }
+        row.Payload = System.Text.Json.JsonSerializer.Serialize(state);
+        row.Version = Guid.NewGuid();
+        await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task GovernanceReportingTracksInheritedDenialExclusionAndCorrection()
+    {
+        var root = Guid.NewGuid();
+        var branch = Guid.NewGuid();
+        var subscription = Guid.NewGuid();
+        var state = new GovernanceState();
+        state.Parents[subscription] = branch;
+        var group = new Asset(Guid.NewGuid(),subscription,null,"rg","Resource group","eastus",[]);
+        var child = new Asset(Guid.NewGuid(),subscription,group.Id,"disk","Disk","eastus",[]);
+        var deny = new Control(branch,"Require tag","Owner",child.Id);
+        state.Controls.Add(new(subscription,"Audit tag","Cost"));
+        state.Guard(group,root,false);
+        state.Controls.Add(deny);
+        Assert.True(state.Evaluates(deny,group,root));
+        Assert.False(state.Evaluates(deny,child,root));
+        Assert.False(state.Evaluates(new(subscription,"Allowed locations","westus"),group,root));
+        state.Guard(child,root,false);
+        var included = child with { Id = Guid.NewGuid() };
+        Assert.True(state.Evaluates(deny,included,root));
+        Assert.Throws<NetworkError>(() => state.Guard(included,root,false));
+        Assert.False(GovernanceState.Compliant(deny,group,null));
+        Assert.Throws<NetworkError>(() => state.Guard(group,root,false));
+        group.Tags.Add(new("Owner","Lab"));
+        state.Guard(group,root,false);
+        Assert.True(GovernanceState.Compliant(deny,group,null));
+
+        var sub = await SubscriptionScope();
+        var target = await NewGroup(sub,"rg-tagcheck");
+        var requirement = new Control(target.Id,deny.Kind,deny.Parameter);
+        await SetGovernance(sub.Subscription.TenantId,requirement);
+        db.ChangeTracker.Clear();
+        var stored = await db.ResourceGroups.Include(g => g.Tags).SingleAsync(g => g.Id == target.Id);
+        stored.Tags.Add(new() { GroupId = stored.Id, Name = "Cost", NameKey = "COST", Value = "Lab" });
+        await Assert.ThrowsAsync<NetworkError>(() => db.SaveChangesAsync());
+        db.ChangeTracker.Clear();
+        var corrected = await db.ResourceGroups.Include(g => g.Tags).SingleAsync(g => g.Id == target.Id);
+        Assert.Empty(corrected.Tags);
+        corrected.Tags.Add(new()
+        {
+            GroupId = corrected.Id, Name = deny.Parameter, NameKey = deny.Parameter.ToUpperInvariant(), Value = "Lab"
+        });
+        await db.SaveChangesAsync();
+        await using var fresh = Open();
+        var saved = await fresh.ResourceGroups.Include(g => g.Tags).SingleAsync(g => g.Id == target.Id);
+        var reported = new Asset(saved.Id,saved.SubscriptionId,null,saved.Name,"Resource group",saved.Location,
+            saved.Tags.Select(t => new TagInput(t.Name,t.Value)).ToList());
+        Assert.True(GovernanceState.Compliant(requirement,reported,null));
+    }
+
+    [Fact]
+    public async Task GovernanceLockedChildPreservesGroupAndSibling()
+    {
+        var sub = await SubscriptionScope();
+        var group = await NewGroup(sub,"rg-atomic");
+        var one = await StorageTopology(db).Create(new(true,sub.Id,group.Id,"firstnet","eastus","10.6.0.0/16",
+            [new("data","10.6.1.0/24")],[]));
+        db.ChangeTracker.Clear();
+        var two = await StorageTopology(db).Create(new(true,sub.Id,group.Id,"secondnet","eastus","10.7.0.0/16",
+            [new("data","10.7.1.0/24")],[]));
+        await SetGovernance(sub.Subscription.TenantId,new Control(two.Id,"CanNotDelete","Keep"));
+        db.ChangeTracker.Clear();
+        var current = (await new ManagementStore(db).Group(group.Id))!;
+        await Assert.ThrowsAsync<NetworkError>(() => StorageTopology(db).DeleteGroup(group.Id,current.Version,
+            group.Name,[one.Version,two.Version]));
+        await using var fresh = Open();
+        Assert.True(await fresh.ResourceGroups.AnyAsync(g => g.Id == group.Id));
+        Assert.Equal(2,await fresh.Set<NetworkResource>().CountAsync(n => n.GroupId == group.Id));
+        Assert.Equal(2,await fresh.Set<Subnet>().CountAsync(x => x.ParentId == one.Id || x.ParentId == two.Id));
+    }
+
+    [Fact]
+    public async Task GovernanceFirewallCleanupChecksSurvivingAccountBeforeCascade()
+    {
+        var sub = await SubscriptionScope();
+        var netGroup = await NewGroup(sub, "rg-linknet");
+        var accounts = await NewGroup(sub, "rg-linkaccounts");
+        var layout = new Creation(true, sub.Id, netGroup.Id, "linknet", "eastus", "10.6.0.0/16",
+            [new("data", "10.6.1.0/24"), new("other", "10.6.2.0/24")], []);
+        var net = await StorageTopology(db).Create(layout);
+        foreach (var child in net.Subnets) child.SetStorageEndpoint("Microsoft.Storage");
+        await db.SaveChangesAsync();
+        var ids = net.Subnets.Select(s => s.Id).ToList();
+        const string name = "linkpair104a";
+        db.ChangeTracker.Clear();
+        await StorageCommands(db).Create("storage-accounts", new()
+        {
+            Group = accounts.Id, Subscription = sub.Id, Name = name, AddSubnets = ids,
+            SubnetVersions = ids.ToDictionary(id => id, _ => net.Version),
+            Account = new() { Firewall = new() { DefaultAction = "Deny", IpRules = "8.8.8.8" } }
+        });
+        db.ChangeTracker.Clear();
+        var account = await db.Set<StorageAccount>().SingleAsync(x => x.GroupId == accounts.Id);
+        await SetGovernance(sub.Subscription.TenantId,new Control(accounts.Id,"ReadOnly","Freeze"));
+        db.ChangeTracker.Clear();
+        db.Remove(await db.Set<NetworkResource>().SingleAsync(x => x.Id == net.Id));
+        await Assert.ThrowsAsync<NetworkError>(() => db.SaveChangesAsync());
+        await using var fresh = Open();
+        Assert.Equal(account.Version,(await fresh.Set<StorageAccount>().SingleAsync(a => a.Id == account.Id)).Version);
+        Assert.Equal(ids.Count,await fresh.Set<StorageSubnetRule>().CountAsync(x => x.AccountId == account.Id));
+        Assert.True(await fresh.Set<NetworkResource>().AnyAsync(x => x.Id == net.Id));
+    }
+
+    [Fact]
+    public async Task GovernanceReadOnlyPermitsBlobUploadAndBlocksManagementUntilRemoval()
+    {
+        var account = await DataAccount("govplane104");
+        var subscriptionId = await db.ResourceGroups.Where(g => g.Id == account.GroupId).Select(g => g.SubscriptionId).SingleAsync();
+        var subscription = await db.Subscriptions.SingleAsync(s => s.Id == subscriptionId);
+        var objects = new StorageObjects(db,clock,new(100));
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var container = await objects.Create(account,false,"inbox","Private",0);
+        await db.SaveChangesAsync();
+        await SetGovernance(subscription.TenantId,new Control(subscription.Id,"ReadOnly","Freeze"));
+        await Assert.ThrowsAsync<NetworkError>(() => db.GuardStorageManagement(account.Id));
+        var tracked = await db.Set<StorageAccount>().SingleAsync(x => x.Id == account.Id);
+        tracked.Tags.Add(new("Owner","Lab"));
+        await Assert.ThrowsAsync<NetworkError>(() => db.SaveChangesAsync());
+        tracked.Tags.Clear();
+        db.Entry(tracked).State = EntityState.Unchanged;
+        await objects.Put(account,container,"example",[1],"",null,false);
+        await db.SaveChangesAsync();
+        Assert.True(await db.Set<StorageEntry>().AnyAsync(x => x.CollectionId == container.Id));
+        await SetGovernance(subscription.TenantId);
+        await db.GuardStorageManagement(account.Id);
+        await tx.CommitAsync();
+    }
+
     [Theory]
     [InlineData("vnet")]
     [InlineData("network-group")]

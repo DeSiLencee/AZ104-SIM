@@ -1,0 +1,174 @@
+@model ComputeModel
+@inject PortalInventory Inventory
+@{
+    var resource = (Hosting)Model.Item;
+    var state = resource.Configuration;
+    var section = Model.Section;
+    var plan = Model.Items.OfType<Hosting>().FirstOrDefault(x=>x.Id==resource.ParentId);
+    var subnet = Model.Networks.SelectMany(x=>x.Subnets).FirstOrDefault(x=>x.Id==resource.HostingSubnet);
+}
+<p class="muted">Training Operator · Simulated resource state and fictional configuration only.</p>
+@if(!string.IsNullOrEmpty(state.Result)){<p role="status">@state.Result</p>}
+@if(section=="Overview")
+{
+    @if(Inventory.Operator && resource.Product is ("container-instances" or "app-services")){
+        <div class="command-bar">
+            <button name="action" value="HostingStart" disabled="@(state.Status=="Running")">Start</button>
+            <button name="action" value="HostingStop" disabled="@(state.Status!="Running")">Stop</button>
+            <button name="action" value="HostingRestart" disabled="@(state.Status!="Running")">Restart</button>
+        </div>
+    }
+    @if(Inventory.Operator){<a href="@Model.Tab("Delete")">Delete</a>}
+    <h2>Essentials</h2>
+    <dl class="essentials">
+        <dt>Resource group</dt><dd>@resource.Group.Name</dd>
+        <dt>Subscription</dt><dd>@Model.Subscription</dd>
+        <dt>Location</dt><dd>@RegionCatalog.Display(resource.Location)</dd>
+        <dt>Provisioning state</dt><dd>Succeeded</dd>
+        @switch(resource.Product)
+        {
+            case "container-registries":
+                <dt>Login server</dt><dd>@(resource.Name).azurecr.io</dd>
+                <dt>Practice managed identity</dt><dd>@(state.Access=="Public"?"No role":state.Access)</dd>
+                <dt>SKU</dt><dd>@state.Tier</dd>
+                <dt>Admin user</dt><dd>@state.Admin</dd>
+                <dt>Tags in repositories</dt><dd>@state.Images.Count</dd>
+                break;
+            case "container-instances":
+                <dt>Status</dt><dd>@state.Status</dd>
+                <dt>Image</dt><dd>@state.Image · @(Model.Items.FirstOrDefault(x=>x.Id==resource.RegistryId)?.Name ?? "Public sample")</dd>
+                <dt>IP address type</dt><dd>@state.Access · @subnet?.Name</dd>
+                <dt>FQDN</dt><dd>@(state.Environment==""?"—":state.Environment+"."+resource.Location+".azurecontainer.io")</dd>
+                <dt>Restart policy</dt><dd>@state.Restart</dd>
+                <dt>TCP port</dt><dd>@state.Port</dd>
+                <dt>Environment variable · MODE</dt><dd>@state.Label</dd>
+                <dt>Resources</dt><dd>@state.Cpu CPU · @state.Memory GiB</dd>
+                break;
+            case "container-apps":
+                <dt>Environment</dt><dd>@state.Environment</dd>
+                <dt>Environment variable · MODE</dt><dd>@state.Label</dd>
+                <dt>Ingress</dt><dd>@state.Ingress · @state.Port</dd>
+                <dt>Latest revision</dt><dd>@state.Revisions.Count · @state.Image · @state.Traffic%</dd>
+                <dt>Replicas (exercise)</dt><dd>@state.Capacity · @state.Minimum–@state.Maximum</dd>
+                break;
+            case "app-service-plans":
+                <dt>Operating System</dt><dd>@state.Os</dd>
+                <dt>Pricing plan</dt><dd>@state.Tier</dd>
+                <dt>Custom autoscale</dt><dd>@state.Automatic</dd>
+                <dt>Instance count</dt><dd>@state.Capacity</dd>
+                <dt>Apps</dt><dd>@Model.Items.Count(x=>x.ParentId==resource.Id)</dd>
+                break;
+            case "app-services":
+                <dt>Status</dt><dd>@state.Status</dd>
+                <dt>Default domain</dt><dd>@(resource.Name).azurewebsites.net</dd>
+                <dt>App Service plan</dt><dd>@if(plan!=null){<a href="@plan.Route">@plan.Name · @plan.Configuration.Tier · @plan.Configuration.Capacity instances</a>}</dd>
+                <dt>Operating System</dt><dd>@state.Os</dd>
+                <dt>Publish</dt><dd>@state.Publish · @(state.Publish=="Code"?state.Runtime:state.Image)</dd>
+                <dt>Production</dt><dd>@state.Production.Artifact</dd>
+                <dt>Slot</dt><dd>@(state.Staging?.Artifact ?? "None")</dd>
+                <dt>Custom domain</dt><dd>@state.Domain · TLS binding @state.Bound</dd>
+                <dt>Access restrictions</dt><dd>@state.Restriction</dd>
+                <dt>Virtual network integration</dt><dd>@(subnet?.Name ?? "Disconnected")</dd>
+                <dt>Backup destination</dt><dd>@(Model.Items.FirstOrDefault(x=>x.Id==resource.DestinationId)?.Name ?? "None") · @state.Backups.Count restore points</dd>
+                <dt>HTTPS Only</dt><dd>@state.Https · TLS @state.Tls</dd>
+                break;
+        }
+    </dl>
+    @foreach(var title in resource.Menu){<p><a href="@Model.Tab(title)">@title</a></p>}
+}
+else if(!Inventory.Operator){
+    <p>Switch to Training Operator to administer this resource.</p>
+}
+else if(resource.Product=="app-services"){
+    <partial name="_HostingSite" model="Model"/>
+}
+else if(resource.Product=="app-service-plans"){
+    <p>@state.Os · @state.Tier · @state.Capacity instances shared by all apps in this plan</p>
+    @if(section=="Apps"){
+        <a href="/compute/create/app-services?source=@resource.Id">Create Web App</a>
+        @foreach(var site in Model.Items.Where(x=>x.ParentId==resource.Id)){<p><a href="@site.Route">@site.Name</a></p>}
+    }
+    else if(section.StartsWith("Scale up", StringComparison.Ordinal)){
+        <label>Pricing plan<select asp-for="Input.Hosting.Tier"><option>Free</option><option>Basic</option><option>Standard</option><option>PremiumV3</option></select></label>
+        <p>Free · 1 shared instance. Basic · up to 3 dedicated instances. Standard · 10, autoscale and slots. PremiumV3 · 30.</p>
+        <button name="action" value="HostingTier">Select</button>
+    }
+    else{
+        <label>Instance count<input asp-for="Input.Hosting.Capacity"/></label>
+        <label><input asp-for="Input.Hosting.Automatic"/> Custom autoscale</label>
+        <label>Minimum<input asp-for="Input.Hosting.Minimum"/></label>
+        <label>Maximum<input asp-for="Input.Hosting.Maximum"/></label>
+        <label>CPU percentage (synthetic)<input asp-for="Input.Hosting.Demand"/></label>
+        <p>One evaluation adds one instance above 70%, removes one below 30% and applies the configured bounds.</p>
+        <button name="action" value="HostingCapacity">Save and evaluate</button>
+    }
+}
+else if(resource.Product=="container-registries"){
+    <p>Login server · @(resource.Name).azurecr.io</p>
+    @if(section=="Access keys"){
+        <p>Training role assignment and admin access apply to this practice registry only. The practice identity represents the same learner for all linked workloads.</p>
+        <label><input asp-for="Input.Hosting.Admin"/> Admin user</label>
+        <p>Admin access allows all repository actions. No password is issued. Disable it to evaluate the practice identity.</p>
+        <label>Practice managed identity · registry role<select asp-for="Input.Hosting.Access"><option value="Public">None</option><option>AcrPull</option><option>AcrPush</option></select></label>
+        <p>Management access configures the resource. AcrPull reads images. AcrPush also writes images. Use simulated admin for deletion.</p>
+        <button name="action" value="HostingAccess">Save</button>
+    }
+    else{
+        <table><thead><tr><th>Repository</th><th>Tag</th></tr></thead><tbody>
+        @foreach(var tag in state.Images){<tr><td>@(tag.Split(':')[0])</td><td>@(tag.Split(':')[1])</td></tr>}
+        </tbody></table>
+        <label>Repository and tag<input asp-for="Input.Hosting.Image"/></label>
+        <button name="action" value="HostingPush">Simulate push</button>
+        <button name="action" value="HostingPull">Simulate pull</button>
+        <button name="action" value="HostingUntag">Untag</button>
+        <button name="action" value="HostingDeleteImage">Delete repository</button>
+        <p>One simulated manifest per tag. Delete repository removes every tag under the selected repository.</p>
+        <p>Command reading only · az acr login --name @resource.Name · docker push @(resource.Name).azurecr.io/sample:v1 · docker pull @(resource.Name).azurecr.io/sample:v1</p>
+    }
+}
+else if(section=="Containers"){
+    @if(resource.Product=="container-apps"){
+        ViewData["SelectedImage"] = Model.Input.Hosting;
+        <p>Use the current registry when creating a revision. The two latest revisions participate in the traffic exercise.</p>
+        <partial name="_HostingImage" model="Model.Items"/>
+    }else{<p>@state.Image · @state.Status · @state.Restart</p>}
+    <label>CPU cores<input asp-for="Input.Hosting.Cpu"/></label>
+    <label>Memory (GiB)<input asp-for="Input.Hosting.Memory"/></label>
+    <label>Environment variable · MODE<select asp-for="Input.Hosting.Label"><option value="">None</option><option>Demo</option><option>Test</option>
+    @if(resource.Product=="container-apps"){<option>secretref:demo</option>}</select></label>
+    @if(resource.Product=="container-apps"){<button name="action" value="HostingRevision">Create new revision</button>}
+    else{<button name="action" value="HostingResize">Redeploy group</button>}
+}
+else if(section=="Networking"){
+    <label>Networking type<select asp-for="Input.Hosting.Access"><option>Public</option><option>Private</option></select></label>
+    <label>DNS name label (clear for private)<input asp-for="Input.Hosting.Environment"/></label>
+    <partial name="_HostingSubnet" model="Model"/>
+    <label>Port<input asp-for="Input.Hosting.Port"/></label>
+    <p>Network placement and restart policy require recreation. Keep the current selection to change the exposed port.</p>
+    <label>Restart policy<select asp-for="Input.Hosting.Restart"><option>Always</option><option>OnFailure</option><option>Never</option></select></label>
+    <button name="action" value="HostingNetwork">Redeploy</button>
+}
+else if(section=="Ingress"){
+    <label>Ingress traffic<select asp-for="Input.Hosting.Ingress"><option>External</option><option>Internal</option></select></label>
+    <label>Target port<input asp-for="Input.Hosting.Port"/></label>
+    <button name="action" value="HostingIngress">Save</button>
+}
+else if(section=="Revisions and replicas"){
+    <label><input asp-for="Input.Hosting.Multiple"/> Multiple revision mode</label>
+    <table><thead><tr><th>Revision</th><th>Template</th><th>Traffic</th></tr></thead><tbody>
+    @for(int index=0;index<state.Revisions.Count;index++){
+        int weight=index==state.Revisions.Count-1?state.Traffic:index==state.Revisions.Count-2?100-state.Traffic:0;
+        <tr><td>@(index+1)</td><td>@state.Revisions[index]</td><td>@weight%</td></tr>
+    }
+    </tbody></table>
+    <label>Latest revision traffic (%)<input asp-for="Input.Hosting.Traffic"/></label>
+    <p>The previous revision receives the balance. In single mode use 100%.</p>
+    <button name="action" value="HostingTraffic">Save</button>
+}
+else if(section=="Scale"){
+    <label>Min replicas<input asp-for="Input.Hosting.Minimum"/></label>
+    <label>Max replicas<input asp-for="Input.Hosting.Maximum"/></label>
+    <label>Concurrent HTTP requests per replica<input asp-for="Input.Hosting.Threshold"/></label>
+    <label>Concurrent requests (synthetic)<input asp-for="Input.Hosting.Demand"/></label>
+    <button name="action" value="HostingHttp">Save and evaluate</button>
+}

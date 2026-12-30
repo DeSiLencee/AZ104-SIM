@@ -2,8 +2,6 @@ using AzureScope.Core.Compute;
 using AzureScope.Infrastructure;
 using AzureScope.Simulation.Compute;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Xunit;
 
 namespace AzureScope.Tests;
@@ -41,9 +39,10 @@ public sealed partial class GroupTests
     [Fact]
     public async Task StorageUpgradeFromNetworksKeepsSettingsAndAddsEmptyCollections()
     {
+        await PrepareHistoricalDatabase("20261226000100_StorageNetworks");
         var account = await DataAccount("oldstorage104");
         var json = await db.Database.SqlQueryRaw<string>("SELECT Settings AS Value FROM ComputeResources WHERE Kind='account'").SingleAsync();
-        await db.GetService<IMigrator>().MigrateAsync("20261226000100_StorageNetworks");
+        await SeedHistoricalDatabase();
         await using var upgraded = Open();
         DatabaseInitializer.Initialize(upgraded);
         Assert.Equal(account.Version, (await upgraded.Set<StorageAccount>().SingleAsync()).Version);

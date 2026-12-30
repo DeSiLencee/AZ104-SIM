@@ -19,10 +19,17 @@ public sealed class StoragePoliciesModel(AppDbContext db, StorageAccess access, 
     public string? Proposed => Infrastructure.StoragePolicies.ZoneTarget(Account.Settings);
     public StoragePromotion? Promotion { get; private set; }
     public Infrastructure.StoragePolicies.Evaluation? Retention { get; private set; }
+    public Infrastructure.StoragePolicies.TreeReview? DirectoryReview { get; private set; }
+    public Infrastructure.StoragePolicies.PayloadReview? PayloadReview { get; private set; }
+    public List<string> Exclusions { get; } = [];
+    public List<StorageCollection> RecoveryDestinations { get; private set; } = [];
+    public sealed record RecoveryInput(Guid Image, Guid Entry, Guid? Target, string? Name, string? Parent, string? Leaf, string Quota);
+    public RecoveryInput? Correction { get; private set; }
     public bool Operator => access.Operator;
     public List<StorageRecoveryEvent> History { get; private set; } = [];
     public List<Infrastructure.StoragePolicies.ProtectedObject> Offline { get; private set; } = [];
     public bool CanFailover => access.Can(StorageAccount.ResourceType,"failover/action");
+    public Infrastructure.StoragePolicies.IntervalReview? JournalInterval { get; private set; }
     public long? PendingEvents { get; private set; }
     public bool Initialized { get; private set; }
     public StorageReplica? Secondary { get; private set; }
@@ -54,8 +61,8 @@ public sealed class StoragePoliciesModel(AppDbContext db, StorageAccess access, 
         access.Require(Target, verb);
         if (verb != "read" && !await db.Subscriptions.AnyAsync(s => s.Id == account.Group.SubscriptionId && s.State == SubscriptionState.Enabled))
             throw new InvalidDataException("An enabled subscription is required.");
-        if (account.Settings.Hns || account.Settings is not { Kind: "StorageV2", Performance: "Standard" })
-            throw new InvalidDataException("This policy profile requires a flat standard GPv2 account.");
+        if (account.Settings.Hns && (!Geographic || account.Settings.Nfs || account.Settings.Sftp) || account.Settings is not { Kind: "StorageV2", Performance: "Standard" })
+            throw new InvalidDataException("This policy profile requires a compatible Standard GPv2 account.");
         return account;
     }
 
@@ -73,26 +80,30 @@ public sealed class StoragePoliciesModel(AppDbContext db, StorageAccess access, 
             Account = await Resolve(id, "read");
             if (Geographic)
             {
-                if (Account.Settings.Redundancy is not ("GRS" or "GZRS") && Proposed == null && !Account.Settings.ChangeFeed && !await db.Set<StorageRecoveryEvent>().AnyAsync(x => x.AccountId == id)) return NotFound();
+                if (Account.Settings.Redundancy is not ("GRS" or "GZRS") && !(Account.Settings.Hns && Account.Settings.Redundancy == "LRS") && Proposed == null && !Account.Settings.ChangeFeed && !await db.Set<StorageRecoveryEvent>().AnyAsync(x => x.AccountId == id)) return NotFound();
                 if (CanFailover || Write) History = await db.Set<StorageRecoveryEvent>().AsNoTracking().Where(x =>
-                    x.AccountId == id && (Operator || x.EntryId == null))
+                    x.AccountId == id && (Operator && Account.Settings.PublicAccess == "Enabled" && Account.Settings.Firewall.DefaultAction == "Allow" || x.EntryId == null && x.SourceEntry == null))
                     .OrderByDescending(x => x.Recorded).ThenByDescending(x => x.Id).ToListAsync();
                 if (safeguards)
                 {
                     Response.Headers.CacheControl = "private, no-store";
                     if (!Operator) throw StorageAccess.Denied();
                     RequireEndpoint(Account);
-                    Offline = await policies.Safeguards(id);
+                    RecoveryDestinations = await db.Set<StorageCollection>().AsNoTracking().Where(c =>
+                        c.AccountId == id && (!c.Files || c.Protocol == "SMB") && c.Expires == null)
+                        .OrderBy(c => c.Name).ToListAsync();
+                    Offline = await policies.Safeguards(id,Exclusions);
                 }
                 Conversion = await db.Set<StorageConversion>().SingleOrDefaultAsync(x => x.AccountId == id);
                 Promotion = await db.Set<StoragePromotion>().SingleOrDefaultAsync(x => x.AccountId == id);
                 Initialized = await db.Set<StorageImage>().AnyAsync(x => x.AccountId == id && !x.Safeguard && x.Digest != null);
-                if (Account.Settings.ChangeFeed && ReadData && access.Can(StorageAccount.ResourceType + "/blobServices","write") &&
+                if (Operator && Account.Settings.ChangeFeed && ReadData && access.Can(StorageAccount.ResourceType + "/blobServices","write") &&
                     Account.Settings.PublicAccess == "Enabled" && Account.Settings.Firewall.DefaultAction == "Allow")
                     Retention = await policies.Evaluate(Account,objects);
                 Secondary = await db.Set<StorageReplica>().SingleOrDefaultAsync(r => r.AccountId == id);
-                if (Initialized && Secondary is { } checkpoint)
+                if (Operator && Account.Settings.PublicAccess == "Enabled" && Account.Settings.Firewall.DefaultAction == "Allow" && Initialized && Secondary is { } checkpoint)
                 {
+                    JournalInterval = await policies.Availability(id,checkpoint.Cursor);
                     var owned = db.Set<StorageCollection>().Where(x => x.AccountId == id).Select(x => x.Id);
                     PendingEvents = await db.Set<StorageChange>().LongCountAsync(x => owned.Contains(x.CollectionId) && x.Sequence > checkpoint.Cursor);
                 }
@@ -144,11 +155,13 @@ public sealed class StoragePoliciesModel(AppDbContext db, StorageAccess access, 
 
     public async Task<IActionResult> OnPostAsync([FromRoute] Guid id, [FromRoute] string kind, string action,
         Guid? rule, Guid? version, Guid? entry, Guid? revision, int advance, string? name, string? prefix, string? effect,
-        string? scope, string? tagKey, string? tagValue, int days, bool enabled, bool confirm, Guid source, Guid destination, bool existing, Guid? checkpoint, bool creationAge, long? boundary, DateTimeOffset? since, long? evaluatedTicks, int? expected, string? acknowledgment)
+        string? scope, string? tagKey, string? tagValue, int days, bool enabled, bool confirm, Guid source, Guid destination, bool existing, Guid? checkpoint, bool creationAge, long? boundary, DateTimeOffset? since, long? evaluatedTicks, int? expected, string? acknowledgment, string? treeToken = null,
+        Guid? targetShare = null, long quotaGiB = 1, string? parentDirectory = null, string? directoryName = null, string? retentionReview = null)
     {
         try
         {
-            if (!ModelState.IsValid) return BadRequest("Invalid policy form.");
+            var reviewCopy = kind == "secondary" && action is "reviewTree" or "reviewPayload";
+            if (!ModelState.IsValid && !reviewCopy) return BadRequest("Invalid policy form.");
             Replication = kind == "replication";
             Geographic = kind == "secondary";
             if (!Geographic && !Replication && kind != "lifecycle") return NotFound();
@@ -159,18 +172,59 @@ public sealed class StoragePoliciesModel(AppDbContext db, StorageAccess access, 
             Account = await Resolve(id, verb);
             if (Geographic)
             {
-                if (!confirm || version != Account.Version) return BadRequest("Refresh and confirm the operation.");
-                if (action == "copyProtected")
+                if (action is "reviewTree" or "copyTree" or "reviewPayload" or "copyProtected")
                 {
                     if (!Operator) throw StorageAccess.Denied();
                     RequireEndpoint(Account);
-                    if (checkpoint == null || entry == null || name == null || acknowledgment != "copy")
-                        return BadRequest("Select a safe destination and type copy.");
-                    await policies.CopyProtected(Account,checkpoint.Value,entry.Value,name,objects,access.Caller);
-                    TempData["RecoveryResult"] = "Copied to a new collection. The offline safeguard is retained.";
+                    Response.Headers.CacheControl = "private, no-store";
+                    if (checkpoint == null || entry == null || version != Account.Version)
+                        return BadRequest("Refresh the safeguard and select a destination.");
+                    if (Request.Form.ContainsKey("retryOf")) return BadRequest("Retry attribution comes from the current review.");
+                    if (targetShare is Guid targetId && !await db.Set<StorageCollection>().AnyAsync(c =>
+                        c.Id == targetId && c.AccountId == id && c.Expires == null)) throw StorageAccess.Denied();
+                    if (!await db.Set<StorageImage>().AnyAsync(i => i.Id == checkpoint && i.AccountId == id && i.Safeguard))
+                        throw StorageAccess.Denied();
+                    var selected = new Infrastructure.StoragePolicies.TreeDestination(targetShare,quotaGiB,parentDirectory ?? "",directoryName);
+                    var generation = ((SessionIdentity)HttpContext.Items[IdentitySessionMiddleware.StateKey]!).Generation;
+                    if (action is "reviewPayload" or "reviewTree")
+                    {
+                        try
+                        {
+                            if (!ModelState.IsValid) throw new InvalidDataException("Check the destination and enter a valid whole-number quota.");
+                            if (action == "reviewPayload")
+                                PayloadReview = await policies.PreviewPayload(Account,checkpoint.Value,entry.Value,name ?? "",objects,access.Caller,quotaGiB,generation,selected);
+                            else
+                                DirectoryReview = await policies.PreviewTree(Account,checkpoint.Value,entry.Value,name ?? "",objects,access.Caller,selected,generation);
+                        }
+                        catch (InvalidDataException error)
+                        {
+                            await policies.RecordRejectedReview(Account,checkpoint.Value,entry.Value,access.Caller,action == "reviewTree");
+                            access.RequireSession();
+                            Correction = new(checkpoint.Value,entry.Value,targetShare,name,parentDirectory,directoryName,
+                                Request.Form["quotaGiB"].FirstOrDefault() ?? "1");
+                            ModelState.AddModelError(string.Empty,error.Message);
+                            Response.StatusCode = StatusCodes.Status400BadRequest;
+                            var correctedPage = await OnGetAsync(id,kind,null,0,true);
+                            access.RequireSession();
+                            await tx.CommitAsync();
+                            return correctedPage;
+                        }
+                        return await OnGetAsync(id,kind,null,0,true);
+                    }
+                    if (!confirm || acknowledgment != "copy" || treeToken == null)
+                        return BadRequest("Review the copy, confirm and type copy.");
+                    var outcome = action == "copyProtected"
+                        ? await policies.CopyProtected(Account,checkpoint.Value,entry.Value,name ?? "",objects,access.Caller,quotaGiB,treeToken,generation,selected)
+                        : await policies.CopyTree(Account,checkpoint.Value,entry.Value,name ?? "",objects,access.Caller,treeToken,selected,generation);
+                    access.RequireSession();
+                    await tx.CommitAsync();
+                    TempData["RecoveryResult"] = outcome.Result + " · safeguard retained.";
+                    return RedirectToPage(new { id,kind,safeguards = true });
                 }
-                else if (verb == "failover/action")
+                if (!confirm || version != Account.Version) return BadRequest("Refresh and confirm the operation.");
+                if (verb == "failover/action")
                 {
+                    await db.GuardStorageManagement(id);
                     if (action == "complete" && acknowledgment != "yes") return BadRequest("Type yes to confirm failover.");
                     if (action != "abandon" && !checkpoint.HasValue) return BadRequest("Select an initialized secondary.");
                     try
@@ -199,10 +253,12 @@ public sealed class StoragePoliciesModel(AppDbContext db, StorageAccess access, 
                 }
                 else if (action == "expire" && boundary.HasValue)
                 {
+                    if (!Operator) throw StorageAccess.Denied();
                     RequireEndpoint(Account);
                     if (!ReadData) throw StorageAccess.Denied();
                     access.Require(StorageAccount.ResourceType + "/blobServices","write");
-                    var result = await policies.Evaluate(Account,objects,boundary,evaluatedTicks,expected);
+                    if (retentionReview == null) return BadRequest("Refresh the retention preview.");
+                    var result = await policies.Evaluate(Account,objects,boundary,evaluatedTicks,expected,retentionReview);
                     TempData["Retention"] = $"{result.Eligible} local feed records expired at {result.At:u}.";
                 }
                 else if (action is "sync" or "rebuild")
@@ -220,25 +276,28 @@ public sealed class StoragePoliciesModel(AppDbContext db, StorageAccess access, 
                     try
                     {
                         await policies.Sync(Account,checkpoint,objects,action == "rebuild");
-                        attempt.Result = "Synchronized";
+                        await tx.ReleaseSavepointAsync("RegionalSync");
+                        attempt.Result = action == "rebuild" ? "Rebuilt from current primary" : "Synchronized";
                         attempt.Synced = (await db.Set<StorageReplica>().SingleAsync(x => x.AccountId == id)).Synced;
                         db.Add(attempt);
                     }
-                    catch (InvalidDataException ex)
+                    catch (Exception ex) when (ex is InvalidDataException or DbUpdateException or Microsoft.Data.Sqlite.SqliteException)
                     {
-                        await tx.RollbackToSavepointAsync("RegionalSync");
+                        await tx.RollbackToSavepointAsync("RegionalSync",CancellationToken.None);
+                        await tx.ReleaseSavepointAsync("RegionalSync",CancellationToken.None);
                         db.ChangeTracker.Clear();
-                        attempt.Result = ex.Message.Contains("interval",StringComparison.Ordinal) ?
+                        attempt.Result = ex is InvalidDataException && ex.Message.Contains("interval",StringComparison.Ordinal) ?
                             "History gap · rebuild required" : "Blocked · review primary and retry";
                         db.Add(attempt);
                         access.RequireSession();
                         await db.SaveChangesAsync();
                         await tx.CommitAsync();
-                        return BadRequest(ex.Message);
+                        return BadRequest(ex is InvalidDataException ? ex.Message : "Regional synchronization failed. The previous checkpoint is retained.");
                     }
                 }
                 else
                 {
+                    await db.GuardStorageManagement(id);
                     await policies.ConvertZones(Account,checkpoint,action);
                     Log(Account,verb,"conversion");
                 }
@@ -256,6 +315,11 @@ public sealed class StoragePoliciesModel(AppDbContext db, StorageAccess access, 
                     access.Require(StorageAccess.Blobs, "read");
                 }
                 var other = await Resolve(to.AccountId, verb);
+                if (action is "save" or "edit" or "remove")
+                {
+                    await db.GuardStorageManagement(id,action == "remove");
+                    await db.GuardStorageManagement(to.AccountId,action == "remove");
+                }
                 access.Require(StorageAccess.Containers, "read");
                 StorageReplicationRule link;
                 if (action == "save")
@@ -343,6 +407,8 @@ public sealed class StoragePoliciesModel(AppDbContext db, StorageAccess access, 
             }
             else
             {
+                if (action is "save" or "remove")
+                    await db.GuardStorageManagement(id,action == "remove");
                 var current = rule.HasValue ? await db.Set<StorageLifecycleRule>().SingleOrDefaultAsync(r => r.Id == rule && r.AccountId == id)
                     ?? throw StorageAccess.Denied() : new StorageLifecycleRule { AccountId = id };
                 if (rule.HasValue && version != current.Version) return StatusCode(409, "Refresh the rule before changing it.");

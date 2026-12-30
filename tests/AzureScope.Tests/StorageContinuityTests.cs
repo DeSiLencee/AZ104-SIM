@@ -2,8 +2,6 @@ using AzureScope.Core.Compute;
 using AzureScope.Infrastructure;
 using AzureScope.Simulation.Compute;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Xunit;
 
 namespace AzureScope.Tests;
@@ -119,9 +117,9 @@ public sealed partial class GroupTests
         Assert.Equal(2,await db.Set<StorageChange>().CountAsync(x => x.Feed));
         if (days.HasValue)
         {
-            await Assert.ThrowsAsync<InvalidDataException>(() => policies.Evaluate(account,objects,preview.Boundary-1,preview.At.Ticks,expected));
+            await Assert.ThrowsAsync<InvalidDataException>(() => policies.Evaluate(account,objects,preview.Boundary-1,preview.At.Ticks,expected,preview.Review));
             Assert.Equal(2,await db.Set<StorageChange>().CountAsync(x => x.Feed));
-            await policies.Evaluate(account,objects,preview.Boundary,preview.At.Ticks,expected);
+            await policies.Evaluate(account,objects,preview.Boundary,preview.At.Ticks,expected,preview.Review);
             Assert.False(await db.Set<StorageChange>().AnyAsync(x => x.Feed));
             Assert.Equal(2,await db.Set<StoragePayload>().CountAsync());
             await policies.Sync(account,(await db.Set<StorageReplica>().SingleAsync()).Revision,objects);
@@ -133,6 +131,7 @@ public sealed partial class GroupTests
     [Fact]
     public async Task StorageUpgradeContinuityKeepsJournalWithoutInventingCheckpoint()
     {
+        await PrepareHistoricalDatabase("20261228000100_StorageHistory");
         var account = await DataAccount("continuity104");
         await using (var tx = await db.Database.BeginTransactionAsync())
         {
@@ -142,7 +141,7 @@ public sealed partial class GroupTests
             await objects.Put(account,c,"a",[19],"",null,false);
             await tx.CommitAsync();
         }
-        await db.GetService<IMigrator>().MigrateAsync("20261228000100_StorageHistory");
+        await SeedHistoricalDatabase();
         await using var fresh = Open();
         DatabaseInitializer.Initialize(fresh);
         var journal = await fresh.Set<StorageChange>().SingleAsync();

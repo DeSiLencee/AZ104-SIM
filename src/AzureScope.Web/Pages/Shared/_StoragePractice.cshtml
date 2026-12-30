@@ -1,0 +1,162 @@
+@model StoragePracticeModel
+@{
+    var account = Model.Account;
+    var lab = Model.Lab;
+    var resource = Model.Selected;
+    var files = Model.Section == "Identity-based access";
+}
+<nav><a href="@account.Route">@account.Name</a> / @Model.Section</nav>
+<p>AzureScope simulation · Use local examples only. Training Operator manages practice credentials. Results evaluate hypothetical requests without granting portal access.</p>
+@if(Model.Outcome != null){<p role="status"><strong>@Model.Outcome</strong></p>}
+@if(Model.Section == "Access keys"){
+    <p>Allow storage account key access · @account.Settings.SharedKey · <a href="@(account.Route + "?tab=Configuration")">Configuration</a></p>
+    <p>Connect the client to key1. Switch to key2 before rotating key1. Switch back and rotate key2. To see a failure, regenerate the active key and reconnect.</p>
+    <p role="status">@lab.ClientResult(account.Settings.SharedKey)</p>
+    @foreach(var slot in new[]{1,2}){
+        <h3>key@slot</h3>
+        <details><summary>Show / hide key</summary>
+            <input readonly aria-label="Simulated key @slot" value="@lab.Display(slot)" size="48"/>
+            <button type="button" data-copy-local="true">Copy</button>
+        </details>
+        <form method="post">
+            <input type="hidden" name="version" value="@account.Version"/>
+            <input type="hidden" name="slot" value="@slot"/>
+            <button name="action" value="switch">Use for client</button>
+            <button name="action" value="rotate">Regenerate key@slot</button>
+        </form>
+    }
+    <script type="module" src="/js/storage-copy.js"></script>
+}
+else if(Model.Section == "Customer-managed keys"){
+    <p>Current configuration · Microsoft-managed keys. Storage encrypts data at rest. With customer-managed keys, a managed identity accesses a wrapping key in Azure Key Vault. Check the prerequisites below, then remove key permissions and retry.</p>
+    <form method="post">
+        <input type="hidden" name="version" value="@account.Version"/>
+        <label><input type="checkbox" name="vault" value="true"/> Key Vault with soft delete, purge protection and an enabled RSA key</label>
+        <label><input type="checkbox" name="identity" value="true"/> Managed identity assigned to the storage account</label>
+        <label><input type="checkbox" name="permission" value="true"/> Key Vault Crypto Service Encryption User assigned to that identity at key scope</label>
+        <button name="action" value="check">Check prerequisites</button>
+    </form>
+}
+else{
+    @if(files){
+        <p>SMB simulation · AD DS uses a traditional domain, Microsoft Entra Domain Services uses a managed domain and Microsoft Entra Kerberos supports cloud ticket issuance. Choose one source for this account.</p>
+        @if(Model.Operator){
+            <form method="post">
+                <input type="hidden" name="version" value="@account.Version"/>
+                <label>Identity source <select name="directory">
+                    @foreach(var source in new[]{"AD DS","Microsoft Entra Domain Services","Microsoft Entra Kerberos"}){
+                        <option selected="@(source == lab.Directory)">@source</option>
+                    }
+                </select></label>
+                <button name="action" value="configure">Save simulation</button>
+            </form>
+        }
+        <p>Current source · @(lab.Directory ?? "Unconfigured")</p>
+    }
+    @if(Model.Operator){
+        <form method="get">
+            <label>Container or file share <select name="scope">
+                @foreach(var item in Model.Resources){
+                    <option value="@item.Id" selected="@(resource?.Id == item.Id)">@(item.Files ? "Files" : "Blob") / @item.Name</option>
+                }
+            </select></label>
+            <button>Select</button>
+        </form>
+    }
+    @if(files && resource != null){
+        <p><a href="@(account.Route + "/data/files?collection=" + resource.Id + "&iam=true")">Access control (IAM) · @resource.Name</a></p>
+        <p>Assign Storage File Data Privileged Reader at share scope to a training user. Switch to that user and compare read with write. This exercise uses the portal’s privileged data checks as the share gate and a supplied ordinary SMB directory permission as a separate scenario.</p>
+    }
+    @if(Model.Section == "Storage Explorer and AzCopy"){
+        <p>In Azure Storage Explorer choose Connect → Storage account or service, then sign in, use an account key or attach a SAS. Use the current identity, the client in Access keys or a token below. <a href="@(account.Route + "/data/blobs")">Open Containers</a> and upload lab.txt, then download it and check its contents.</p>
+        <form method="post">
+            <input type="hidden" name="version" value="@account.Version"/>
+            <label>Authentication <select name="method"><option value="Entra">Microsoft Entra ID</option><option value="Key">Account key</option></select></label>
+            <button name="action" value="connect">Check connection</button>
+        </form>
+        <p>AzCopy simulation · <code>azcopy login</code> signs in through Microsoft Entra. A SAS URL supplies delegated access directly. Test an expired token and then test read access with a write-only token below.</p>
+        @if(resource is { Files:false }){
+            <form method="post">
+                <input type="hidden" name="version" value="@account.Version"/>
+                <input type="hidden" name="scope" value="@resource.Id"/>
+                <p>Keep the source blob and copy it to another container. Check source read and destination write separately.</p>
+                <code>azcopy … "https://@(account.Name).blob.invalid/@resource.Name/lab.txt?LOCAL-SOURCE" "https://@(account.Name).blob.invalid/target/lab.txt?LOCAL-TARGET"</code>
+                <label>Command <select name="command"><option>sync</option><option>copy</option></select></label>
+                <label>Destination container <select name="destination">
+                    @foreach(var item in Model.Resources.Where(c => !c.Files && c.Id != resource.Id)){<option>@item.Name</option>}
+                </select></label>
+                <button name="action" value="copy">Check copy plan</button>
+            </form>
+        }
+    }
+    @if(resource == null){
+        <p>Select an active resource. <a href="@(account.Route + "/data/" + (files ? "files" : "blobs"))">Open storage browser</a></p>
+    }else{
+        <h3>@resource.Name</h3>
+        @if(Model.Section is "Shared access signature" or "Access policy"){
+            var editing = Model.Section == "Access policy";
+            <p>UTC · @Model.Now.ToString("u") · For immediate access leave start blank. Expiry defaults to one hour from submission. The exercise models object reads and writes.</p>
+            <p>Save a read policy, generate a service SAS for it and test read. Delete the policy and repeat the request. Reusing its identifier can restore access.</p>
+            <a href="@(Model.Link(editing ? "sas" : "policy") + "?scope=" + resource.Id)">@(editing ? "Shared access signature" : "Access policy")</a>
+            @foreach(var row in lab.Policies.GetValueOrDefault(resource.Id) ?? new Dictionary<string,StoragePractice.Grant>()){
+                <p>@row.Key · @row.Value.Rights · @row.Value.Start.ToString("u") – @row.Value.End.ToString("u")</p>
+            }
+            <form method="post">
+                <input type="hidden" name="version" value="@account.Version"/>
+                <input type="hidden" name="scope" value="@resource.Id"/>
+                @if(editing){
+                    <label>Identifier <input required maxlength="64" name="policy"/></label>
+                    <p>Use an existing identifier to change permissions or dates.</p>
+                }else{
+                    <label>SAS type <select name="kind"><option>Account</option><option>Service</option>
+                        @if(!resource.Files){<option>User delegation</option>}
+                    </select></label>
+                    <p>Account covers all objects in the selected service. Service covers this container or share. Blob user delegation uses a simulated operator delegation key valid for seven days and survives account key rotation.</p>
+                    <label>Stored access policy (service SAS only, replaces permissions and dates) <select name="policy">
+                        <option value="">None</option>
+                        @foreach(var name in lab.Policies.GetValueOrDefault(resource.Id)?.Keys.AsEnumerable() ?? Enumerable.Empty<string>()){<option>@name</option>}
+                    </select></label>
+                }
+                <label>Permissions <select name="rights"><option>read</option><option>write</option><option>both</option></select></label>
+                <label>Start (UTC) <input type="datetime-local" name="start"/></label>
+                <label>Expiry (UTC) <input type="datetime-local" name="end"/></label>
+                @if(editing){
+                    <button name="action" value="save">Save policy</button>
+                    <button name="action" value="remove">Delete policy</button>
+                }else{
+                    <label>Allowed IP address <input name="ip" placeholder="Any IPv4"/></label>
+                    <label><input type="checkbox" name="http" value="true"/> Allow HTTP and HTTPS</label>
+                    <label>Signing key (account or service) <select name="slot"><option value="1">key1</option><option value="2">key2</option></select></label>
+                    <button name="action" value="issue">Generate SAS</button>
+                    <button name="action" value="revoke">Revoke user delegation keys</button>
+                }
+            </form>
+        }
+        @if(!files && Model.Section != "Access policy"){
+            <p>Choose a token and change the target, operation or request time to diagnose a denial. The last 25 local tokens are retained. <a href="@(Model.Link("sas") + "?scope=" + resource.Id)">Generate SAS</a></p>
+        }
+        @if(files || Model.Section is "Shared access signature" or "Storage Explorer and AzCopy"){
+            <form method="post">
+                <input type="hidden" name="version" value="@account.Version"/>
+                <input type="hidden" name="scope" value="@resource.Id"/>
+                @if(files){
+                    @if(Model.Operator){
+                        <label>Example share role (scenario only) <select name="shareRole"><option>None</option><option>Reader</option><option>Contributor</option></select></label>
+                    }
+                    <label><input type="checkbox" name="acl" value="true"/> Directory permits the requested operation</label>
+                }else{
+                    <label>Simulated SAS <select name="ticket">
+                        @foreach(var token in lab.Tickets){
+                            <option value="@token.Id">LOCAL-@token.Id · @token.Kind · @(token.Files ? "File" : "Blob") · @(Model.Resources.SingleOrDefault(c => c.Id == token.Scope)?.Name ?? (token.Scope == null ? "Account" : "Removed")) · @token.Policy · @token.Terms?.Rights · @(token.Terms?.End.ToString("u"))</option>
+                        }
+                    </select></label>
+                    <label>Request time (UTC, blank for now) <input type="datetime-local" name="start"/></label>
+                    <label>Client IP <input name="ip"/></label>
+                    <label><input type="checkbox" name="http" value="true"/> Use HTTP</label>
+                }
+                <label>Operation <select name="operation"><option>read</option><option>write</option></select></label>
+                <button name="action" value="@(files ? "diagnose" : "test")">Evaluate request</button>
+            </form>
+        }
+    }
+}

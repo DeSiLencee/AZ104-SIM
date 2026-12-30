@@ -1,0 +1,322 @@
+@page "/network-watcher"
+@model NetworkWatcherModel
+@{
+    ViewData["Title"]="Network Watcher";
+}
+<h1>Network Watcher</h1>
+<p>Training Operator · Local IPv4 exercises. <a href="/traffic">Evaluate traffic</a> · <a href="#security">Application security groups</a> · <a href="#routes">Route tables</a> · <a href="#host">Bastions</a> · <a href="#labs">Labs</a></p>
+@if(Model.Error != null){<p role="alert">@Model.Error</p>}
+<form method="post" class="wizard-content">
+    <label>Network interface / local IP <select name="asset">
+        @foreach(var n in Model.Interfaces){<option value="@n.Id">@n.Name · @n.PrivateIp · @Model.Label(n.ParentId)</option>}
+    </select></label>
+    <button name="action" value="inspect">Effective security rules and effective routes</button>
+    <label>Remote IP address <input name="remote" value="10.0.0.4"/></label>
+    <button name="action" value="next">Next hop</button>
+    <label>Direction <select name="direction"><option>Inbound</option><option>Outbound</option></select></label>
+    <label>Protocol <select name="protocol"><option>TCP</option><option>UDP</option></select></label>
+    <label>Local port <input type="number" name="localPort" value="443"/></label>
+    <label>Remote port <input type="number" name="port" value="50000"/></label>
+    <button name="action" value="flow">IP flow verify</button>
+    <p>IP flow verify checks the local interface and subnet NSGs only. Next hop uses just the destination IP. For connection troubleshoot use the local interface as source and remote port as service port.</p>
+    <label>Destination VM interface <select name="target">
+        @foreach(var n in Model.Interfaces.Where(n => n.ParentId.HasValue)){<option value="@n.Id">@Model.Label(n.ParentId) / @n.PrivateIp</option>}
+    </select></label>
+    <button name="action" value="connect">Connection troubleshoot</button>
+    <label>Bastion host <select name="owner"><option value="">Choose host</option>
+        @foreach(var host in Model.Of("Bastion")){<option value="@host.Id">@host.Name</option>}
+    </select></label>
+    <p>Bastion targets the local NIC above. Use remote port 22 or 3389.</p>
+    <p>Simulated service port · use 22 for SSH or 3389 for RDP. Use a high local client port such as 50000.</p>
+    <button name="action" value="bastion">Connect · simulation</button>
+</form>
+@foreach(var line in Model.Output){<p role="status">@line</p>}
+@if(Model.Routes.Count>0){
+    <h2>Effective security rules</h2>
+    <p>Outbound checks NIC then subnet. Inbound checks subnet then NIC. Each group selects the lowest matching priority independently.</p>
+    @foreach(var line in Model.Rules){<div>@line</div>}
+    <h2>Effective routes</h2>
+    <table><thead><tr><th>Source</th><th>Address prefix</th><th>Next hop type</th><th>Next hop IP</th><th>Name</th></tr></thead>
+    <tbody>@foreach(var row in Model.Routes){<tr><td>@row.Source</td><td>@row.Prefix</td><td>@row.Hop</td><td>@row.Address</td><td>@row.Name</td></tr>}</tbody></table>
+}
+<h2 id="security">Application security groups</h2>
+<p>Choose the network of the first member. All members of both groups in a rule must use this network. This profile models one IP configuration per NIC and one group per selector.</p>
+@foreach(var kind in new[]{"ASG","Table","Bastion"}){
+    @if(kind=="Table"){
+        <h2 id="routes">Route tables</h2>
+        <p>Longest matching prefix wins. User routes override equal system prefixes in this exercise. Propagation records a preference for a future gateway. Gateway and appliance paths stop at the next hop.</p>
+    }
+    @if(kind=="Bastion"){
+        <h2 id="host">Bastions</h2>
+        <p>Dedicated public deployment · Create AzureBastionSubnet /26 or larger on the VNet and a free Standard static public IP. This exercise uses an unrestricted host subnet. Developer uses shared infrastructure in supported regions. Premium also supports private-only deployments. Both alternatives are outside this form.</p>
+    }
+    <form method="post">
+        <label>Virtual network <select name="network">@foreach(var v in Model.Networks){<option value="@v.Id">@v.Name / @v.Location / @v.Group.Name</option>}</select></label>
+        <label>Name <input name="label" required/></label>
+        @if(kind=="Table"){<label><input type="checkbox" name="propagate" value="true" checked/> Propagate gateway routes</label>}
+        @if(kind=="Bastion"){
+            <label>Tier <select name="sku"><option>Basic</option><option>Standard</option><option>Premium</option></select></label>
+            <label>Subnet <select name="subnet">@foreach(var s in Model.Subnets){<option value="@s.Id">@Model.Label(s.ParentId) / @s.Name @s.Prefix</option>}</select></label>
+            <label>Public IP <select name="asset">@foreach(var ip in Model.Free){<option value="@ip.Id">@ip.Name / @ip.Location</option>}</select></label>
+        }
+        <button name="action" value="@kind">Create @kind</button>
+    </form>
+    @foreach(var row in Model.Of(kind)){
+        <h3>@row.Name · @Model.Label(row.NetworkId)</h3>
+        @if(kind!="Bastion"){
+            <form method="post">
+                <input type="hidden" name="item" value="@row.Id"/>
+                <label>Name <input name="label" value="@row.Name"/></label>
+                @if(kind=="Table"){<label><input type="checkbox" name="propagate" value="true" checked="@(row.Settings.EndsWith("enabled"))"/> Propagate gateway routes</label>}
+                <button name="action" value="@kind">Save</button>
+            </form>
+        }else{<p>@row.Settings · @Model.Label(row.SubnetId) · @Model.Label(row.Asset)</p>}
+        @if(kind=="ASG"){
+            <form method="post">
+                <input type="hidden" name="owner" value="@row.Id"/>
+                <label>IP configuration <select name="asset">@foreach(var n in Model.Interfaces){<option value="@n.Id">@n.Name / @n.PrivateIp</option>}</select></label>
+                <button name="action" value="Member">Add member</button>
+            </form>
+        }
+        @if(kind=="Table"){
+            <form method="post">
+                <input type="hidden" name="owner" value="@row.Id"/>
+                <label>Subnet <select name="subnet">@foreach(var s in Model.Subnets.Where(s => s.ParentId == row.NetworkId)){<option value="@s.Id">@s.Name</option>}</select></label>
+                <button name="action" value="Association">Associate</button>
+            </form>
+            @foreach(var route in Model.Of("Route").Where(r => r.Owner == row.Id).Cast<AzureScope.Infrastructure.PracticeRow?>().Append(null)){
+                var saved = route?.Read<EffectiveRoute>();
+                <form method="post">
+                    <input type="hidden" name="owner" value="@row.Id"/>
+                    <input type="hidden" name="item" value="@route?.Id"/>
+                    <label>Route name <input name="label" value="@route?.Name" required/></label>
+                    <label>Destination CIDR <input name="prefix" value="@saved?.Prefix" required/></label>
+                    <label>Next hop type <select name="hop">@foreach(var h in new[]{"None","Internet","Virtual appliance","Virtual network","Virtual network gateway"}){<option selected="@(h==saved?.Hop)">@h</option>}</select></label>
+                    <label>Appliance IP <input name="address" value="@saved?.Address"/></label>
+                    <button name="action" value="Route">@(route==null?"Add route":"Save route")</button>
+                </form>
+            }
+        }
+    }
+    @if(kind=="ASG"){
+        <h3>Network security groups · Add security rule</h3>
+        <form method="post">
+            <label>Virtual network <select name="network">@foreach(var v in Model.Networks){<option value="@v.Id">@v.Name</option>}</select></label>
+            <label>NSG <select name="policy">@foreach(var n in Model.All.Where(v => !v.IsVnet)){<option value="@n.Id">@n.Name</option>}</select></label>
+            @foreach(var selector in new[]{"sourceGroup","targetGroup"}){
+                <label>@(selector=="sourceGroup"?"Source":"Destination") <select name="@selector"><option value="">Any</option>
+                    @foreach(var group in Model.Of("ASG")){<option value="@group.Id">@group.Name / @Model.Label(group.NetworkId)</option>}
+                </select></label>
+            }
+            <label>Direction <select name="direction"><option>Inbound</option><option>Outbound</option></select></label>
+            <label>Protocol <select name="protocol"><option>TCP</option><option>UDP</option></select></label>
+            <label>Destination port <input name="port" type="number" value="443"/></label>
+            <label>Action <select name="decision"><option>Allow</option><option>Deny</option></select></label>
+            <label>Priority <input name="priority" type="number" value="100" min="100" max="4096"/></label>
+            <label>Name <input name="label" required/></label>
+            <button name="action" value="Rule">Add rule</button>
+        </form>
+    }
+}
+<h2>Associations and dependencies</h2>
+@foreach(var row in Model.Rows){
+    @if(row.Kind == "EndpointPolicies" || row.Kind == "Record" && row.SourceGroup.HasValue){ continue; }
+    @if(row.Kind is "Endpoint" or "PublicFront" or "InternalFront" or "Backend" or "Link" or "Record" or "PublicZone" or "PrivateZone" or "Monitor"){
+        <form method="post" asp-page-handler="Dns">
+            <input type="hidden" name="item" value="@row.Id"/>
+            @row.Kind · @row.Name · @Model.Label(row.Owner) · @Model.Label(row.Asset)
+            <button name="operation" value="Remove">Delete @row.Name</button>
+        </form>
+        continue;
+    }
+    <form method="post">
+        <input type="hidden" name="item" value="@row.Id"/>
+        @row.Kind · @row.Name · @Model.Label(row.NetworkId) · @Model.Label(row.Asset) · @Model.Label(row.Owner) · @Model.Label(row.PolicyId)
+        @Model.Label(row.SourceGroup) → @Model.Label(row.TargetGroup)
+        <button name="action" value="delete">@(row.Kind is "Association" or "Member" ? "Detach" : "Delete") @row.Name</button>
+    </form>
+}
+<h2 id="labs">Guided labs</h2>
+<ol>
+<li>Create two running VMs on different subnets in one VNet. Join their NICs to Web and App. Allow Web to App TCP 443 at 110 and deny other inbound traffic at 120. Compare 443 with 80.</li>
+<li>Allow HTTPS at the target subnet and deny it at the NIC. Inspect effective rules. Expect the NIC deny even with a higher priority number. Correct that rule.</li>
+<li>Associate a table with the Web subnet. Add the App prefix with None. Next hop should show User and None. Remove the route and check again.</li>
+<li>Create the dedicated host above. Select App as local interface and test SSH on 22. Allow the Bastion subnet first in the target NSG and retry.</li>
+<li>With a discard route and permitted NSGs, verify outbound IP flow, then inspect Next hop and both effective lists. Remove the discard and retry Connection troubleshoot.</li>
+</ol>
+<section class="wizard-content">
+<h2 id="dns-zones">DNS zones</h2>
+<p>Simulated public delegation · Point the parent NS set at the listed servers. External queries are unsupported. Each exercise uses a VNet as its lifetime owner.</p>
+<form method="post" asp-page-handler="Dns">
+    <label>Virtual network <select name="network">@foreach(var n in Model.Networks){<option value="@n.Id">@n.Name</option>}</select></label>
+    <label>Name <input name="label" required placeholder="example.org"/></label>
+    <button name="operation" value="PublicZone">Create DNS zone</button>
+    <button name="operation" value="PrivateZone">Create private DNS zone</button>
+</form>
+<h2 id="private-dns-zones">Private DNS zones · Virtual network links</h2>
+@foreach(var zone in Model.Zones){
+    <h3>@zone.Name · @zone.Kind</h3>
+    @if(zone.Kind == "PublicZone"){
+        <p>Name servers · ns1.azurescope.invalid · ns2.azurescope.invalid</p>
+    } else {
+        <form method="post" asp-page-handler="Dns">
+            <input type="hidden" name="item" value="@zone.Id"/>
+            <label>Virtual network <select name="network">@foreach(var n in Model.Networks){<option value="@n.Id">@n.Name</option>}</select></label>
+            <label><input type="checkbox" name="value" value="register"/> Enable auto registration for VM lookup</label>
+            <button name="operation" value="Link">Add virtual network link</button>
+        </form>
+    }
+    <form method="post" asp-page-handler="Dns">
+        <input type="hidden" name="item" value="@zone.Id"/>
+        <label>Name <input name="label" required placeholder="www"/></label>
+        <label>Type <select name="type"><option>A</option><option>AAAA</option><option>CNAME</option><option>MX</option><option>TXT</option></select></label>
+        <label>TTL (seconds) <input type="number" name="ttl" min="0" value="300"/></label>
+        <label>Value <input name="value" required/></label>
+        <button name="operation" value="Record">Add record set</button>
+    </form>
+    @foreach(var child in Model.Children(zone.Id)){
+        @if(child.Kind == "Record"){
+            var record = child.Read<AzureScope.Simulation.Networking.ZoneRecord>();
+            @if(child.SourceGroup.HasValue){
+                <p>@child.Name · @record.Value · Managed by @Model.Label(child.SourceGroup)</p>
+                continue;
+            }
+            <form method="post" asp-page-handler="Dns">
+                <input type="hidden" name="item" value="@child.Id"/>
+                <label>@child.Name <input name="value" value="@record.Value"/></label>
+                <label>TTL <input name="ttl" type="number" value="@record.Ttl"/></label>
+                <button name="operation" value="Edit">Save</button>
+            </form>
+        } else {
+            <p>Linked · @Model.Label(child.NetworkId) · @child.Settings</p>
+        }
+    }
+}
+<h2 id="private-endpoints">Private endpoints</h2>
+<p>Manual approval · DNS integration manages one A record per account and service. Link each client virtual network for private resolution.</p>
+<form method="post" asp-page-handler="Dns">
+    <label>Endpoint subnet <select name="network">@foreach(var v in Model.Networks){foreach(var segment in v.Subnets){
+        var mode = Model.Of("EndpointPolicies").SingleOrDefault(r => r.SubnetId == segment.Id)?.Settings ?? "Disabled";
+        <option value="@segment.Id">@v.Name / @segment.Name · @mode</option>
+    }}</select></label>
+    <label>Private endpoint network policies <select name="value"><option>Disabled</option><option>NetworkSecurityGroupEnabled</option><option>RouteTableEnabled</option><option>Enabled</option></select></label>
+    <button name="operation" value="Policies">Save subnet policies</button>
+</form>
+<form method="post" asp-page-handler="Dns">
+    <label>Name <input name="label" required/></label>
+    <label>Storage account <select name="asset">@foreach(var a in Model.Accounts){<option value="@a.Id">@a.Name</option>}</select></label>
+    <label>Target sub-resource <select name="type"><option>blob</option><option>file</option></select></label>
+    <label>Virtual network / Subnet <select name="network">@foreach(var v in Model.Networks){foreach(var s in v.Subnets){<option value="@s.Id">@v.Name / @s.Name · @s.Prefix</option>}}</select></label>
+    <label>Static private IP address <input name="value" required/></label>
+        <label>Private DNS zone <select name="integration">
+            <option value="">Manual DNS</option>
+            <option value="new">Create matching private zone</option>
+            @foreach(var z in Model.Of("PrivateZone")){<option value="@z.Id">@z.Name</option>}
+        </select></label>
+        <label><input type="checkbox" name="linkNetwork" value="true"/> Link endpoint virtual network</label>
+    <button name="operation" value="Endpoint">Create private endpoint</button>
+</form>
+@foreach(var e in Model.Of("Endpoint")){
+    var details = e.Read<NetworkWatcherModel.Endpoint>();
+    <form method="post" asp-page-handler="Dns">
+        <input type="hidden" name="item" value="@e.Id"/>
+        @e.Name · @Model.Label(e.Asset) · @details.Service · Simulated read-only NIC @(e.Name)-nic · @details.Ip · @details.Status
+        @if(details.Status == "Pending"){
+            <button name="operation" value="Approved">Approve</button>
+            <button name="operation" value="Rejected">Reject</button>
+        }
+    </form>
+    <form method="post" asp-page-handler="Dns">
+        <input type="hidden" name="item" value="@e.Id"/>
+        @if(Model.ManagedRecord(e.Id) is { } managed){
+            <span>Private DNS zone group · @Model.Label(managed.Owner) · @managed.Name</span>
+            <button name="operation" value="Detach">Remove DNS zone group</button>
+        } else {
+        <label>Private DNS zone <select name="integration">
+            <option value="">Manual DNS</option>
+            <option value="new">Create matching private zone</option>
+            @foreach(var z in Model.Of("PrivateZone")){<option value="@z.Id">@z.Name</option>}
+        </select></label>
+        <label><input type="checkbox" name="linkNetwork" value="true"/> Link endpoint virtual network</label>
+            <button name="operation" value="Attach">Add DNS zone group</button>
+        }
+    </form>
+}
+<h2>Connection troubleshoot · Simulated DNS</h2>
+<p>Use a running VM to check a DNS name or frontend IP. Storage uses Blob TCP 443 or File TCP 445. Data permissions are separate.</p>
+<form method="post" asp-page-handler="Dns">
+    <label>Source interface <select name="asset">@foreach(var n in Model.Interfaces){<option value="@n.Id">@n.Name · @n.PrivateIp</option>}</select></label>
+    <label>Destination <input name="value" required placeholder="account.blob.core.windows.net"/></label>
+    <label>Record type <select name="type"><option>A</option><option>AAAA</option><option>CNAME</option></select></label>
+    <label>TCP port <input type="number" min="1" max="65535" name="tcp" placeholder="Service default"/></label>
+    <button name="operation" value="Resolve">Check</button>
+</form>
+</section>
+<section class="wizard-content">
+<h2 id="load-balancers">Load balancers</h2>
+<p>Standard · TCP · One frontend, pool, probe and rule per exercise. New flows use a repeatable sample hash. Plan outbound access separately with explicit outbound rules or a NAT gateway.</p>
+<form method="post" asp-page-handler="Dns">
+    <label>Name <input required name="label"/></label>
+    <label>Backend virtual network <select name="network">@foreach(var v in Model.Networks){<option value="@v.Id">@v.Name · @v.Location</option>}</select></label>
+    <label>Type <select name="operation"><option value="PublicFront">Public</option><option value="InternalFront">Internal</option></select></label>
+    <label>Public IP address (public only) <select name="asset"><option value="">Select</option>@foreach(var ip in Model.Free){<option value="@ip.Id">@ip.Name · @ip.Address</option>}</select></label>
+    <label>Subnet (internal only) <select name="item"><option value="">Select</option>@foreach(var s in Model.Subnets){<option value="@s.Id">@s.Name · @s.Prefix</option>}</select></label>
+    <label>Private frontend IP (internal only) <input name="value"/></label>
+    <label>Frontend port <input name="frontend" type="number" value="80"/></label>
+    <label>Backend port <input name="backend" type="number" value="80"/></label>
+    <label>Health probe port <input name="probePort" type="number" value="80"/></label>
+    <label>Session persistence <select name="type"><option>None</option><option>Client IP</option><option>Client IP and protocol</option></select></label>
+    <button>Create load balancer</button>
+</form>
+@foreach(var front in Model.Frontends){
+    var cfg = front.Read<NetworkWatcherModel.Front>();
+    <h3>@front.Name · @front.Kind · @cfg.Ip</h3>
+    <p>TCP @cfg.FrontPort → @cfg.BackendPort · Probe @cfg.ProbePort · @cfg.Persistence</p>
+    @foreach(var pool in Model.Assets.OfType<VmScaleSet>().Where(set => set.BalancerId == front.Id)){
+        <p>Backend pool · <a href="@pool.Route">@pool.Name</a> · @(Model.Assets.OfType<VirtualMachine>().Count(v => v.ParentId == pool.Id)) model instances</p>
+    }
+    <form method="post" asp-page-handler="Dns">
+        <input type="hidden" name="item" value="@front.Id"/>
+        <label>Health probe port <input name="probePort" type="number" min="1" max="65535" required value="@cfg.ProbePort"/></label>
+        <button name="operation" value="Probe">Save probe</button>
+    </form>
+    <form method="post" asp-page-handler="Dns">
+        <input type="hidden" name="item" value="@front.Id"/>
+        <label>Backend pool · VM / NIC <select name="asset">@foreach(var n in Model.Interfaces){<option value="@n.Id">@Model.Label(n.ParentId) / @n.Name</option>}</select></label>
+        <label>Simulated application health <select name="value"><option>Unhealthy</option><option>Healthy</option></select></label>
+        <label>Inbound NAT port to TCP 22 (0 disables) <input type="number" name="nat" value="0"/></label>
+        <button name="operation" value="Backend">Add backend</button>
+    </form>
+    @foreach(var member in Model.Children(front.Id)){
+        <form method="post" asp-page-handler="Dns">
+            <input type="hidden" name="item" value="@member.Id"/>
+            @Model.Label(member.Asset) · @member.Name · NAT @member.Settings
+            <button name="operation" value="Health">Toggle simulated application health</button>
+        </form>
+    }
+    <form method="post" asp-page-handler="Dns">
+        <input type="hidden" name="item" value="@front.Id"/>
+        <label>Source <select name="asset"><option value="">External test client</option>@foreach(var n in Model.Interfaces){<option value="@n.Id">@n.Name</option>}</select></label>
+        <label>Destination TCP port <input name="frontend" type="number" value="@cfg.FrontPort"/></label>
+        <button name="operation" value="Balance">Check frontend</button>
+    </form>
+}
+</section>
+<h2 id="connection-monitor">Connection Monitor</h2>
+<p>Simulated TCP checks · Run manually. Only the latest result is stored. No scheduled probes or measured latency.</p>
+<form method="post" asp-page-handler="Dns">
+    <label>Name <input name="label" required/></label>
+    <label>Source VM / NIC <select name="asset">@foreach(var n in Model.Interfaces){<option value="@n.Id">@Model.Label(n.ParentId) / @n.Name</option>}</select></label>
+    <label>Destination hostname or frontend IP <input name="value" required/></label>
+    <label>TCP port <input type="number" name="frontend" value="443"/></label>
+    <button name="operation" value="Monitor">Create connection monitor</button>
+</form>
+@foreach(var monitor in Model.Of("Monitor")){
+    var check = monitor.Read<NetworkWatcherModel.Check>();
+    <form method="post" asp-page-handler="Dns">
+        <input type="hidden" name="item" value="@monitor.Id"/>
+        @monitor.Name · @Model.Label(monitor.Asset) → @check.Destination TCP @check.Port
+        <button name="operation" value="Run">Run check</button>
+        <p>@check.Result</p>
+    </form>
+}

@@ -1,0 +1,14 @@
+@model List<ComputeResource>
+@{
+    var selection = ViewData["SelectedImage"] as HostingInput;
+    var registryId = ViewData.ModelState["Input.Hosting.Registry"]?.AttemptedValue ?? selection?.Registry?.ToString();
+    var imageTag = ViewData.ModelState["Input.Hosting.Image"]?.AttemptedValue ?? selection?.Image ?? "sample:v1";
+}
+<label>Image source<select name="Input.Hosting.Registry">
+<option value="">Public registry (sample)</option>
+@foreach(var registry in Model.OfType<Hosting>().Where(x=>x.Product=="container-registries")){
+    <option value="@registry.Id" selected="@(registryId == registry.Id.ToString())">@(registry.Name).azurecr.io · @registry.Location</option>
+}
+</select></label>
+<label>Image and tag<input name="Input.Hosting.Image" value="@imageTag"/></label>
+<p>Use repository:tag for the container profile. Private images require a practice registry in the same region and subscription with pull access.</p>

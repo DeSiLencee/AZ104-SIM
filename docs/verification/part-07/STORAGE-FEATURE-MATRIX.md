@@ -1,5 +1,10 @@
 # Storage feature matrix
 
+## Current A2 handoff
+
+Owner verified HF1 at 431/431 in Debug and Release. A2 is source-reviewed only, with 446 expected per configuration. Partial simulator support covers explicit HNS directories after eligible unplanned promotion, retained evidence checks and operator cleanup. No historical ACL reconstruction, flat prefix conversion or HNS planned promotion. See the individual limitations. See [A2 reconciliation and owner commands](CLOSURE-1-FINAL-A2.md).
+
+
 See ../part-07-01 for existing functional, networking, authorization and protection matrices.
 
 |Part|Status|Boundary and open work|
@@ -32,3 +37,13 @@ R1–R7 are partially implemented. See the scope, owner commands and remaining g
 ## Closure 1.1 · recovery
 
 Partial · regional images now restore deleted and displace later generations. Operator-only simulator copy, history, incremental metadata refresh and inherited Blob secondary browsing have source coverage. Remaining R1–R7 gaps and evidence are tracked in the recovery handoff. See [Closure 1.1 recovery](CLOSURE-1-1-RECOVERY.md).
+
+
+## Closure 1 final · partial checkpoint
+
+Owner-confirmed HF1 baseline 400/400 in both Debug and Release. The new SMB directory copy, legacy exclusions, regional savepoint and three tests await execution. F1 and F2 are partial. F3–F7 remain open. [Remaining work and exact owner commands](CLOSURE-1-FINAL.md).
+
+
+## Closure 1 Final A · partial
+
+Owner baseline 403/403 Debug and Release. Source-only delta, runtime and browser checks pending. F1 partial for SMB and payload destinations. F2 partial for regional checkpoints and explicit rebuild. F3 partial for interval evidence and cleanup. HNS recovery remains open. [Final A evidence and owner commands](CLOSURE-1-FINAL-A.md).

@@ -5,6 +5,7 @@ namespace AzureScope.Core.Compute;
 // Uses the shared versioned ARM resource hierarchy and its IAM foreign key.
 public sealed class StorageAccount : ComputeResource
 {
+    public StorageAccount() : base("account") { }
     public const string ResourceType = "Microsoft.Storage/storageAccounts";
     public override string Provider => ResourceType;
     public override string Service => "storage-accounts";
@@ -28,6 +29,10 @@ public sealed class StorageSubnetRule
 
 public sealed record StorageSettings
 {
+    [System.Text.Json.Serialization.JsonInclude]
+    public string? PracticeState { get; private init; }
+    public StorageSettings WithPractice(string? state) => this with { PracticeState = state };
+
     public string Preference { get; set; } = "Blobs";
     public string Performance { get; set; } = "Standard";
     public string Kind { get; set; } = "StorageV2";

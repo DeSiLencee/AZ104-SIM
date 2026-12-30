@@ -1,0 +1,101 @@
+@model ComputeModel
+@{
+    var site = (Hosting)Model.Item;
+    var state = site.Configuration;
+    var production = state.Production;
+    var slot = state.Staging;
+    var domainTarget = site.Name + ".azurewebsites.net";
+    var token = "demo-" + site.Id.ToString("N");
+}
+@if(Model.Section is "Deployment Center" or "Environment variables" or "Deployment slots")
+{
+    <table>
+        <thead><tr><th>Slot</th><th>Deployment</th><th>MODE</th><th>Connection string · Main</th><th>ENVIRONMENT (slot setting)</th></tr></thead>
+        <tbody>
+            <tr><td>Production</td><td>@production.Artifact</td><td>@production.Setting</td><td>@production.Connection</td><td>@state.ProductionSticky</td></tr>
+            @if(slot!=null){<tr><td>Staging</td><td>@slot.Artifact</td><td>@slot.Setting</td><td>@slot.Connection</td><td>@state.StagingSticky</td></tr>}
+        </tbody>
+    </table>
+    @if(Model.Section=="Deployment slots"){
+        @if(slot==null){
+            <p>Standard or higher · Clone production into a staging slot with its own setting.</p>
+            <button name="action" value="HostingSlot">Add slot</button>
+        }else{
+            <p>Source · Staging → Target · Production. Swap the deployment, MODE and Main. Each slot keeps its ENVIRONMENT value. The production hostname stays on production.</p>
+            <button name="action" value="HostingPreview">Preview swap</button>
+            <button name="action" value="HostingSwap">Swap</button>
+            <button name="action" value="HostingRemoveSlot">Delete staging</button>
+        }
+    }
+    else{
+        <label>Deployment slot<select asp-for="Input.Hosting.Slot"><option value="false">Production</option>
+        @if(slot!=null){<option value="true">Staging</option>}</select></label>
+        @if(Model.Section=="Deployment Center"){
+            <p>@state.Publish · @(state.Publish=="Code"?state.Runtime:"Use a tag from the original image source.")</p>
+            <label>Release label or container image<input asp-for="Input.Hosting.Image"/></label>
+            <button name="action" value="HostingDeploy">Simulate deployment</button>
+            <h2>Deployment history</h2>
+            @foreach(var entry in state.History.AsEnumerable().Reverse()){<p>@entry</p>}
+        }else{
+            <label>App settings · MODE<select asp-for="Input.Hosting.Setting"><option>Demo</option><option>Test</option><option>Live</option></select></label>
+            <label>Connection strings · Main<select asp-for="Input.Hosting.Connection"><option>DemoDb</option><option>TestDb</option><option>LiveDb</option></select></label>
+            <label>Deployment slot setting · ENVIRONMENT<select asp-for="Input.Hosting.Sticky"><option>Production</option><option>Staging</option><option>Test</option></select></label>
+            <p>Saving replaces all three sample values on the selected slot.</p>
+            <button name="action" value="HostingSettings">Apply</button>
+        }
+    }
+}
+else if(Model.Section=="Custom domains"){
+    <p>Current custom domain · @(state.Domain==""?"None":state.Domain)</p>
+    <h2>Add custom domain</h2>
+    <label>Domain<input asp-for="Input.Hosting.Domain" placeholder="www.example.test"/></label>
+    <p>Use a fictional subdomain of example.test. A CNAME directs requests. TXT proves control of the DNS name.</p>
+    <table><thead><tr><th>Type</th><th>Host</th><th>Value</th></tr></thead><tbody>
+        <tr><td>CNAME</td><td>Subdomain label</td><td>@domainTarget</td></tr>
+        <tr><td>TXT</td><td>asuid.&lt;label&gt;</td><td>@token</td></tr>
+    </tbody></table>
+    <p><a href="/services/dns-zones" target="_blank">DNS zones</a> · Add both records in the simulated public zone example.test in this subscription, then validate here.</p>
+    <button name="action" value="HostingDomain">Validate and add</button>
+    <a href="@Model.Tab("Certificates")">Add binding</a>
+}
+else if(Model.Section=="Certificates"){
+    <p>Domain · @state.Domain · @(state.Bound?"SNI SSL · practice certificate bound":"No binding")</p>
+    <p>Verify a custom hostname first. SNI selects the matching certificate during TLS negotiation. No certificate is issued.</p>
+    <button name="action" value="HostingBind">Add SNI TLS binding</button>
+}
+else if(Model.Section=="Configuration"){
+    <label><input asp-for="Input.Hosting.Https"/> HTTPS Only</label>
+    <p>Redirect HTTP requests to HTTPS. The default hostname has platform TLS. A custom domain needs its own binding.</p>
+    <label>Minimum Inbound TLS Version<select asp-for="Input.Hosting.Tls"><option>1.2</option><option>1.3</option></select></label>
+    <button name="action" value="HostingHttps">Save</button>
+}
+else if(Model.Section=="Networking"){
+    <h2>Inbound traffic configuration</h2>
+    <p>Saved rule · @state.Restriction. Compare a request from 192.0.2.10 with one from 198.51.100.10.</p>
+    <label>Access restrictions<select asp-for="Input.Hosting.Restriction"><option>Allow all</option><option>Deny all</option><option>Allow 192.0.2.0/24 only</option></select></label>
+    <p>Evaluate practice clients 192.0.2.10 and 198.51.100.10 with the saved inbound rule.</p>
+    <p>Private endpoints exercise · Plan an inbound private address, private DNS zone privatelink.azurewebsites.net and a linked client VNet. Compare with the Storage endpoint exercise. Web endpoint provisioning is guided.</p>
+    <h2>Outbound traffic configuration</h2>
+    <p>Virtual network integration lets the app reach private destinations. Use a dedicated regional subnet. This does not privatize inbound requests.</p>
+    <partial name="_HostingSubnet" model="Model"/>
+    <button name="action" value="HostingIntegration">Save</button>
+}
+else if(Model.Section=="Backups"){
+    <p>Custom backup · Standard or higher. Capture production release and synthetic environment settings. Storage and network access are assumed for this metadata exercise.</p>
+    <label>Storage account<select asp-for="Input.Hosting.Destination"><option value="">Select an account</option>
+    @foreach(var account in Model.Items.OfType<StorageAccount>()){<option value="@account.Id">@account.Name · @account.Location · @account.Settings.Kind</option>}
+    </select></label>
+    <label><input asp-for="Input.Hosting.Daily"/> Daily schedule (configuration only)</label>
+    <button name="action" value="HostingSchedule">Save schedule</button>
+    <button name="action" value="HostingBackup">Backup now</button>
+    @if(state.Backups.Count>0){
+        <label>Restore point<select asp-for="Input.Hosting.Index">
+        @for(int i=0;i<state.Backups.Count;i++){
+            var point=state.Backups[i];
+            <option value="@i">@point.Created.ToString("u") · @point.Production.Artifact · @point.Production.Setting</option>
+        }
+        </select></label>
+        <button name="action" value="HostingRestore">Restore production settings and release</button>
+    }
+    @if(site.DestinationId!=null){<button name="action" value="HostingClear">Remove schedule and backup history</button>}
+}

@@ -68,6 +68,11 @@ public sealed class ManagementStore(AppDbContext db) : IManagementStore
             db.ChangeTracker.Clear();
             throw new AzureScope.Core.Networking.NetworkError("Storage policy prerequisites changed. Refresh the account and its dependencies.");
         }
+        catch (Core.Networking.NetworkError)
+        {
+            db.ChangeTracker.Clear();
+            throw;
+        }
         catch (DbUpdateConcurrencyException)
         {
             db.ChangeTracker.Clear();

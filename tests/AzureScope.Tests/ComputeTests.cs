@@ -593,4 +593,295 @@ public class ComputeTests : IDisposable
         Assert.IsType<AvailabilitySet>(Assert.Single(await new ComputeStore(read).Load()));
         Assert.Single(await new NetworkStore(read).Load());
     }
+
+    [Fact]
+    public async Task ComputeEssentialsReuseNicAndRetainDependencies()
+    {
+        await using var db = Open();
+        var input = await Setup(db);
+        input.Name = "spare";
+        var adapter = Assert.IsType<Nic>(await Service(db).Create("network-interfaces",input));
+        input.Name = "linuxlab";
+        input.Image = ComputeCatalog.Images.First(i => i.Os == "Linux").Urn;
+        input.Authentication = "SSH public key";
+        input.PrimaryNic = adapter.Id;
+        input.DeleteNic = true;
+        var vm = await Service(db).Create("virtual-machines",input);
+        adapter = Assert.Single((await new ComputeStore(db).Load()).OfType<Nic>());
+        Assert.Equal(vm.Id,adapter.ParentId);
+        Assert.True(adapter.Primary);
+        await Act(db,vm,"Delete",new() { RetainDependencies = true });
+        await using var reopened = Open();
+        var kept = await new ComputeStore(reopened).Load();
+        var spare = Assert.Single(kept.OfType<Nic>());
+        Assert.False(spare.Primary);
+        Assert.Equal(adapter.PrivateIp,spare.PrivateIp);
+        Assert.Null(spare.ParentId);
+        Assert.Null(Assert.Single(kept.OfType<ManagedDisk>()).ParentId);
+    }
+
+    [Fact]
+    public async Task ComputeEssentialsOfflineOsRecoveryRetainsOriginal()
+    {
+        await using var db = Open();
+        var input = await Setup(db);
+        var vm = await Service(db).Create("virtual-machines",input);
+        var original = (await new ComputeStore(db).Load()).OfType<ManagedDisk>().Single(d => d.ParentId == vm.Id);
+        input.Name = "offline";
+        input.Target = original.Id;
+        await Assert.ThrowsAsync<NetworkError>(() => Service(db).Create("snapshots",input));
+        await Act(db,(await new ComputeStore(db).Load()).Single(x => x.Id == vm.Id),"Stop");
+        var snapshot = Assert.IsType<DiskSnapshot>(await Service(db).Create("snapshots",input));
+        input.Name = "replacement";
+        input.SnapshotId = snapshot.Id;
+        var disk = Assert.IsType<ManagedDisk>(await Service(db).Create("disks",input));
+        await Act(db,(await new ComputeStore(db).Load()).Single(x => x.Id == vm.Id),"SwapOs",new() { ReplacementDisk = disk.Id, DeleteOs = true });
+        await Act(db,snapshot,"Delete");
+        await using var reopened = Open();
+        var saved = (await new ComputeStore(reopened).Load()).OfType<ManagedDisk>().ToList();
+        Assert.Null(saved.Single(d => d.Id == original.Id).ParentId);
+        Assert.False(saved.Single(d => d.Id == original.Id).DeleteWithVm);
+        Assert.Equal(disk.Id,Assert.Single(saved,d => d.ParentId == vm.Id).Id);
+        Assert.Equal(original.GiB,disk.GiB);
+    }
+
+    [Fact]
+    public async Task ComputeEssentialsHostEncryptionRequiresEligibleDeallocatedVm()
+    {
+        await using var db = Open();
+        var input = await Setup(db);
+        input.Size = ComputeCatalog.Sizes.First(s => ComputeService.HostEligible(s.Name)).Name;
+        var vm = Assert.IsType<VirtualMachine>(await Service(db).Create("virtual-machines",input));
+        await Assert.ThrowsAsync<NetworkError>(() => Act(db,vm,"HostEncryption",new() { EncryptionAtHost = true }));
+        vm = Assert.Single((await new ComputeStore(db).Load()).OfType<VirtualMachine>());
+        await Act(db,vm,"Stop");
+        var fresh = (await new ComputeStore(db).Load()).OfType<VirtualMachine>().Single();
+        await Act(db,fresh,"HostEncryption",new() { EncryptionAtHost = true });
+        await Assert.ThrowsAsync<NetworkError>(() => Act(db,fresh,"Resize",new() { Size = ComputeCatalog.Sizes[0].Name }));
+        await using var reopened = Open();
+        var saved = Assert.Single((await new ComputeStore(reopened).Load()).OfType<VirtualMachine>());
+        Assert.True(saved.EncryptionAtHost);
+        Assert.Equal(ComputeService.Free,saved.Power);
+    }
+
+    [Fact]
+    public async Task ComputeEssentialsScaleOutEvaluateAndReleaseOwnedAddresses()
+    {
+        await using var db = Open();
+        var input = await Setup(db);
+        input.Name = "webset";
+        input.Capacity = 1;
+        var set = Assert.IsType<VmScaleSet>(await Service(db).Create("scale-sets",input));
+        var first = Assert.Single((await new ComputeStore(db).Load()).OfType<VirtualMachine>());
+        await Act(db,first,"Stop");
+        var larger = ComputeCatalog.Sizes.First(s => ComputeService.HostEligible(s.Name)).Name;
+        await Act(db,first,"Resize",new() { Size = larger });
+        await Act(db,first,"Start");
+        await Act(db,set,"Scale",new() { Capacity = 2 });
+        await Act(db,set,"Rules",new() { Automatic = true, Maximum = 3 });
+        await Act(db,set,"Evaluate",new() { CpuSample = 91 });
+        var nics = (await new ComputeStore(db).Load()).OfType<Nic>().ToList();
+        Assert.Equal(3,nics.Select(n => n.PrivateIp).Distinct().Count());
+        await Act(db,set,"Evaluate",new() { CpuSample = 91 });
+        Assert.Contains("3 → 3",set.Profile.LastEvaluation);
+        await Act(db,set,"Evaluate",new() { CpuSample = 12 });
+        await using var reopened = Open();
+        var graph = await new ComputeStore(reopened).Load();
+        var model = Assert.Single(graph.OfType<VmScaleSet>());
+        Assert.True(model.Profile.Automatic);
+        Assert.Contains(graph.OfType<VirtualMachine>(),v => v.Id == first.Id && v.Size == larger);
+        Assert.Contains(graph.OfType<VirtualMachine>(),v => v.Size == model.Profile.Size);
+        var guests = graph.OfType<VirtualMachine>().Select(v => v.Id).ToHashSet();
+        Assert.Equal(2,guests.Count);
+        Assert.All(graph.OfType<Nic>(),n => Assert.Contains(n.ParentId!.Value,guests));
+        Assert.All(graph.OfType<ManagedDisk>(),d => Assert.Contains(d.ParentId!.Value,guests));
+        await Act(reopened,model,"Delete");
+        Assert.Empty(await new ComputeStore(reopened).Load());
+    }
+
+    [Fact]
+    public async Task ComputeEssentialsScaleSetRejectsInvalidRulesAndIndividualDeletion()
+    {
+        await using var db = Open();
+        var input = await Setup(db);
+        input.Name = "fleet";
+        input.Orchestration = "Uniform";
+        var set = Assert.IsType<VmScaleSet>(await Service(db).Create("scale-sets",input));
+        var guest = (await new ComputeStore(db).Load()).OfType<VirtualMachine>().First();
+        await Act(db,guest,"Stop");
+        await Assert.ThrowsAsync<NetworkError>(() => Act(db,guest,"Resize",new() { Size = ComputeCatalog.Sizes[1].Name }));
+        var latest = (await new ComputeStore(db).Load()).Single(c => c.Id == guest.Id);
+        await Assert.ThrowsAsync<NetworkError>(() => Act(db,latest,"Delete"));
+        await Assert.ThrowsAsync<NetworkError>(() => Act(db,set,"Rules",new() { Minimum = 4, Maximum = 3 }));
+        await using var reopened = Open();
+        var graph = await new ComputeStore(reopened).Load();
+        Assert.Equal(2,graph.Count(c => c.ParentId == set.Id));
+        Assert.Equal("Uniform",Assert.Single(graph.OfType<VmScaleSet>()).Profile.Mode);
+    }
+
+    [Fact]
+    public async Task ComputeEssentialsScaleSetBalancerMustStayUntilUnlinked()
+    {
+        await using var db = Open();
+        var input = await Setup(db);
+        var network = (await new NetworkStore(db).Load()).Single();
+        var pool = new PracticeRow { Id = Guid.NewGuid(), Name = "internal", Kind = "InternalFront", NetworkId = network.Id,
+            SubnetId = input.Subnet, Settings = """{"Ip":"10.0.1.220","FrontPort":80,"BackendPort":80,"ProbePort":80,"Persistence":"None"}""" };
+        await using (var writer = await db.Database.BeginTransactionAsync())
+        {
+            await NetworkPracticeStore.Save(db,pool,false);
+            await writer.CommitAsync();
+        }
+        input.Name = "poolset";
+        input.BalancerId = pool.Id;
+        var set = await Service(db).Create("scale-sets",input);
+        await using (var blocked = await db.Database.BeginTransactionAsync())
+            await Assert.ThrowsAsync<Microsoft.Data.Sqlite.SqliteException>(() => NetworkPracticeStore.Save(db,pool,true));
+        await Act(db,set,"Pool");
+        await using var allowed = await db.Database.BeginTransactionAsync();
+        await NetworkPracticeStore.Save(db,pool,true);
+        await allowed.CommitAsync();
+    }
+
+    [Fact]
+    public async Task ComputeEssentialsGroupMoveRequiresAcknowledgedDependencies()
+    {
+        await using var db = Open();
+        var input = await Setup(db);
+        var vm = await Service(db).Create("virtual-machines",input);
+        var target = (await new ResourceGroups(new ManagementStore(db)).Create(new(input.Subscription,"target","eastus",[]))).GroupId!.Value;
+        await Act(db,vm,"Stop");
+        await Assert.ThrowsAsync<NetworkError>(() => Act(db,vm,"Move",new() { DestinationGroup = target }));
+        var saved = (await new ComputeStore(db).Load()).Single(a => a.Id == vm.Id);
+        Assert.Equal(input.Group,saved.GroupId);
+        await Act(db,saved,"Move",new() { DestinationGroup = target, IncludeDependencies = true });
+        await using var reopened = Open();
+        var moved = await new ComputeStore(reopened).Load();
+        Assert.All(moved,r => Assert.Equal(target,r.GroupId));
+        Assert.Equal(input.Subnet,Assert.Single(moved.OfType<Nic>()).SubnetId);
+        Assert.Equal(input.Group,Assert.Single(await new NetworkStore(reopened).Load()).GroupId);
+    }
+
+    [Fact]
+    public async Task ComputeEssentialsSubscriptionMoveTransfersDedicatedNetwork()
+    {
+        await using var db = Open();
+        var input = await Setup(db);
+        var vm = await Service(db).Create("virtual-machines",input);
+        var store = new ManagementStore(db);
+        await store.EnsureTrainingSubscription(true);
+        var secondary = (await store.Subscriptions()).Single(s => s.Id != input.Subscription);
+        var target = (await new ResourceGroups(store).Create(new(secondary.Id,"cross","eastus",[]))).GroupId!.Value;
+        await Act(db,vm,"Stop");
+        await Act(db,vm,"Move",new() { DestinationGroup = target, IncludeDependencies = true });
+        await using var reopened = Open();
+        var network = Assert.Single(await new NetworkStore(reopened).Load());
+        Assert.Equal(target,network.GroupId);
+        var graph = await new ComputeStore(reopened).Load();
+        Assert.All(graph,a => Assert.Equal(secondary.Id,a.Group.SubscriptionId));
+        Assert.Equal(input.Subnet,Assert.Single(graph.OfType<Nic>()).SubnetId);
+    }
+
+    [Fact]
+    public async Task HostingRegistryRoleAndWorkloadDependencySurviveReopen()
+    {
+        await using var db = Open();
+        var input = await Setup(db);
+        input.Name = "labregistry";
+        var registry = Assert.IsType<Hosting>(await Service(db).Create("container-registries", input));
+        await Assert.ThrowsAsync<NetworkError>(() => Act(db, registry, "HostingPush", input));
+        registry = (await new ComputeStore(db).Load()).OfType<Hosting>().Single(x => x.Id == registry.Id);
+        input.Hosting.Access = "AcrPush";
+        await Act(db, registry, "HostingAccess", input);
+        await Act(db, registry, "HostingPush", input);
+        input.Hosting.Access = "AcrPull";
+        await Act(db, registry, "HostingAccess", input);
+        await Act(db, registry, "HostingPull", input);
+        input.Name = "labgroup";
+        input.Hosting.Registry = registry.Id;
+        input.Hosting.Access = "Public";
+        var group = await Service(db).Create("container-instances", input);
+        await Act(db, group, "HostingStop");
+        await using var reopened = Open();
+        var assets = await new ComputeStore(reopened).Load();
+        var saved = assets.OfType<Hosting>().Single(x => x.Id == group.Id);
+        Assert.Equal("Stopped", saved.Configuration.Status);
+        Assert.Equal<Guid?>(registry.Id, saved.RegistryId);
+        await Assert.ThrowsAsync<NetworkError>(() => Act(reopened, assets.Single(x => x.Id == registry.Id), "Delete"));
+    }
+
+    [Fact]
+    public async Task HostingRevisionSplitAndBoundedHttpScaling()
+    {
+        await using var db = Open();
+        var input = await Setup(db);
+        input.Name = "revisionlab";
+        input.Hosting.Environment = "practice";
+        var app = Assert.IsType<Hosting>(await Service(db).Create("container-apps", input));
+        input.Hosting.Image = "sample:v2";
+        await Act(db, app, "HostingRevision", input);
+        input.Hosting.Multiple = true;
+        input.Hosting.Traffic = 20;
+        await Act(db, app, "HostingTraffic", input);
+        input.Hosting.Threshold = 10;
+        input.Hosting.Maximum = 3;
+        input.Hosting.Demand = 75;
+        await Act(db, app, "HostingHttp", input);
+        Assert.Equal(2, app.Configuration.Revisions.Count);
+        Assert.Equal(20, app.Configuration.Traffic);
+        Assert.Equal(3, app.Configuration.Capacity);
+        input.Hosting.Minimum = 4;
+        await Assert.ThrowsAsync<NetworkError>(() => Act(db, app, "HostingHttp", input));
+    }
+
+    [Fact]
+    public async Task HostingPlanControlsSlotsAndSwapPreservesStickyValues()
+    {
+        await using var db = Open();
+        var input = await Setup(db);
+        input.Name = "planlab";
+        var plan = await Service(db).Create("app-service-plans", input);
+        input.Name = "weblab";
+        input.Hosting.Plan = plan.Id;
+        var app = Assert.IsType<Hosting>(await Service(db).Create("app-services", input));
+        await Assert.ThrowsAsync<NetworkError>(() => Act(db, app, "HostingSlot"));
+        var savedResources = await new ComputeStore(db).Load();
+        plan = savedResources.Single(x => x.Id == plan.Id);
+        app = savedResources.OfType<Hosting>().Single(x => x.Id == app.Id);
+        input.Hosting.Tier = "Standard";
+        await Act(db, plan, "HostingTier", input);
+        await Act(db, app, "HostingSlot");
+        input.Hosting.Slot = true;
+        input.Hosting.Image = "sample:v2";
+        await Act(db, app, "HostingDeploy", input);
+        await Act(db, app, "HostingSwap");
+        Assert.Equal("sample:v2", app.Configuration.Production.Artifact);
+        Assert.Equal("Production", app.Configuration.ProductionSticky);
+        Assert.Equal("Initial", app.Configuration.Staging?.Artifact);
+        await Assert.ThrowsAsync<NetworkError>(() => Act(db, plan, "Delete"));
+    }
+
+    [Fact]
+    public async Task HostingRestoreRevertsProductionAndProtectsStorage()
+    {
+        await using var db = Open();
+        var input = await Setup(db);
+        input.Name = "hostingstore";
+        var storage = await Service(db).Create("storage-accounts", input);
+        input.Name = "restorelab";
+        input.Hosting.NewPlan = "backupplan";
+        input.Hosting.Tier = "Standard";
+        var site = Assert.IsType<Hosting>(await Service(db).Create("app-services", input));
+        input.Hosting.Destination = storage.Id;
+        input.Hosting.Daily = true;
+        await Act(db, site, "HostingBackup", input);
+        input.Hosting.Setting = "Test";
+        await Act(db, site, "HostingSettings", input);
+        Assert.Equal("Test", site.Configuration.Production.Setting);
+        await Act(db, site, "HostingRestore", input);
+        Assert.Equal("Demo", site.Configuration.Production.Setting);
+        Assert.True(site.Configuration.Daily);
+        Assert.Single(site.Configuration.Backups);
+        await Assert.ThrowsAsync<NetworkError>(() => Act(db, storage, "Delete"));
+    }
 }

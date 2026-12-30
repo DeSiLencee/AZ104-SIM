@@ -1,8 +1,6 @@
 using AzureScope.Core.Compute;
 using AzureScope.Simulation.Iam;
 using AzureScope.Core.Management;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using AzureScope.Core.Networking;
 using AzureScope.Infrastructure;
 using AzureScope.Simulation.Compute;
@@ -413,6 +411,7 @@ public sealed partial class GroupTests
     [Fact]
     public async Task StorageUpgradePreservesLinkedResourcesAndDirectGrants()
     {
+        await PrepareHistoricalDatabase("20261223000200_CustomRoles");
         var sub = await SubscriptionScope();
         var group = await NewGroup(sub, "rg-before-upgrade");
         var net = await NewNet(group, "net-before-upgrade");
@@ -429,7 +428,7 @@ public sealed partial class GroupTests
         var role = (await Iam.Direct(await Iam.Scope(vm.Id))).Single();
         var expected = (await compute.Load()).Select(x => (x.Id, x.Version, x.ParentId)).Order().ToArray();
         // Pin the last pre-account schema even when later migrations are added.
-        await db.GetService<IMigrator>().MigrateAsync("20261223000200_CustomRoles");
+        await SeedHistoricalDatabase();
         await using var upgraded = Open();
         DatabaseInitializer.Initialize(upgraded);
         Assert.Equal("ok", await upgraded.Database.SqlQueryRaw<string>("SELECT integrity_check AS Value FROM pragma_integrity_check").SingleAsync());
@@ -443,9 +442,10 @@ public sealed partial class GroupTests
     [Fact]
     public async Task StorageUpgradeFromAccountsPreservesFirewallAndSubnet()
     {
+        await PrepareHistoricalDatabase("20261225000100_StorageAccounts");
         var sub = await SubscriptionScope();
         var group = await NewGroup(sub, "rg-legacy-storage");
-        await db.GetService<IMigrator>().MigrateAsync("20261225000100_StorageAccounts");
+        await SeedHistoricalDatabase();
         var net = await HistoricalSchemaFixtures.CreateNetwork(db, group.Id, "legacy-net", "web", "10.0.1.0/24");
         var id = Guid.NewGuid();
         var version = Guid.NewGuid();

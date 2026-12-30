@@ -1,3 +1,4 @@
+@inject AzureScope.Web.Portal.PortalInventory GovernanceInventory
 @model AzureScope.Web.Portal.ResourceBladeView
 @{
     var contentModel = ViewData["BladeContent"];
@@ -12,6 +13,16 @@
         @if (Model.FilterNavigation)
         {
             <label><span class="visually-hidden">Search menu</span><input placeholder="Search" type="search" data-blade-filter /></label>
+        }
+        @if (GovernanceInventory.Operator && Guid.TryParse(Context.Request.RouteValues["id"]?.ToString(), out var governanceScope))
+        {
+            <section data-blade-group>
+                <h2>Settings</h2>
+                @foreach (var governanceSection in new[] { "Tags", "Locks", "Policy", "Cost analysis" })
+                {
+                    <a asp-page="/Governance" asp-route-section="@governanceSection" asp-route-focus="@governanceScope">@governanceSection</a>
+                }
+            </section>
         }
         @foreach (var group in Model.Groups)
         {

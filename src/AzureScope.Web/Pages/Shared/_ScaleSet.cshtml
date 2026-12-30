@@ -1,0 +1,62 @@
+@model ComputeModel
+@inject PortalInventory Inventory
+@{
+    var set = (VmScaleSet)Model.Item;
+    var profile = set.Profile;
+    var members = Model.Items.OfType<VirtualMachine>().Where(v=>v.ParentId==set.Id).OrderBy(v=>v.Name).ToList();
+    var network = Model.Networks.FirstOrDefault(n=>n.Subnets.Any(s=>s.Id==set.ModelSubnetId));
+    var segment = network?.Subnets.FirstOrDefault(s=>s.Id==set.ModelSubnetId);
+}
+@if(!Inventory.Operator){
+    <p>Model, instance and scaling operations require Training Operator in AzureScope.</p>
+}
+else if(Model.Section=="Instances"){
+    <h2>Instances</h2>
+    <p>@(profile.Mode=="Flexible" ? "Deallocate one VM to resize it independently. New members still use the saved profile." : "Uniform instances share the model size. Individual resize is blocked.")</p>
+    <p>Use the instance name to start, stop, restart or deallocate. Scaling in removes the newest instances and their managed resources.</p>
+    <table><thead><tr><th>Name</th><th>Status</th><th>Size</th><th>Private IP address</th><th>OS disk</th></tr></thead>
+    <tbody>@foreach(var node in members){
+        var attached = Model.Items.Where(x=>x.ParentId==node.Id);
+        var card = attached.OfType<Nic>().FirstOrDefault(x=>x.Primary);
+        var systemDisk = attached.OfType<ManagedDisk>().FirstOrDefault(x=>x.Os!=null);
+        <tr><td><a href="@node.Route">@node.Name</a></td><td>@node.Power</td><td>@node.Size</td>
+        <td><a href="@card?.Route">@card?.PrivateIp</a></td><td><a href="@systemDisk?.Route">@systemDisk?.Name</a></td></tr>
+    }</tbody></table>
+}
+else if(Model.Section=="Scaling"){
+    <p>@members.Count instances · @(profile.Automatic ? "Custom autoscale" : "Manual scale")</p>
+    <label>Instance count<input asp-for="Input.Capacity" min="0" max="10"/></label>
+    <button name="action" value="Scale" disabled="@profile.Automatic">Save instance count</button>
+    <partial name="_ScaleRules" model="Model.Input"/>
+    <button name="action" value="Rules">Save scaling settings</button>
+    <h3>Run history · latest result</h3>
+    <p role="status">@profile.LastEvaluation</p>
+    <label>Simulated average CPU (%)<input asp-for="Input.CpuSample" min="0" max="100" placeholder="Blank for missing data"/></label>
+    <button name="action" value="Evaluate" disabled="@(!profile.Automatic)">Evaluate rules</button>
+    <p>Save rule edits first. Evaluation uses the saved model. No scheduled collection or cooldown timer runs.</p>
+}
+else if(Model.Section=="Networking"){
+    <p>Virtual network / subnet · @network?.Name / @segment?.Name</p>
+    <label>Load balancer backend pool<select asp-for="Input.BalancerId"><option value="">None</option>
+        @foreach(var option in Model.Pools){<option value="@option.Key">@option.Value</option>}
+    </select></label>
+    <button name="action" value="Pool">Save</button>
+    <p>Members follow scale changes. Test the frontend and its probe with <a href="/services/load-balancers">Load balancers</a>.</p>
+}
+else{
+    <nav class="command-bar"><a href="@Model.Tab("Instances")">Instances</a><a href="@Model.Tab("Scaling")">Scaling</a><a href="@Model.Tab("Networking")">Networking</a></nav>
+    <h2>Essentials</h2>
+    <dl>
+        <dt>Resource group</dt><dd>@set.Group.Name</dd>
+        <dt>Subscription</dt><dd>@Model.Subscription</dd>
+        <dt>Location</dt><dd>@set.Location · @(set.Zone==0?"Regional":"Zone "+set.Zone)</dd>
+        <dt>Orchestration mode</dt><dd>@profile.Mode</dd>
+        <dt>Instances</dt><dd>@members.Count · @members.Count(v=>v.Power=="Running") running</dd>
+        <dt>Image</dt><dd>@ComputeCatalog.GetImage(profile.Image).Label</dd>
+        <dt>Size</dt><dd>@profile.Size</dd>
+        <dt>OS disk</dt><dd>@profile.OsGiB GiB · @profile.Storage</dd>
+        <dt>Virtual network / subnet</dt><dd>@network?.Name / @segment?.Name</dd>
+        <dt>Resource ID</dt><dd>@set.ArmId</dd>
+    </dl>
+    <p>Flexible instances are standard VMs. Uniform instances normally use scale set child APIs. The simulator exposes both through the VM blade and keeps the template fixed.</p>
+}

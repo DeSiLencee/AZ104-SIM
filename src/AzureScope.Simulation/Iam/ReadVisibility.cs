@@ -60,6 +60,7 @@ public sealed partial class IamService
         var relevant = (await assignments.ForTenant(tenant))
             .Where(row => row.PrincipalId == user || row.PrincipalType == "Group" && membership.Groups.Contains(row.PrincipalId))
             .ToLookup(row => row.CollectionId ?? row.ServiceScopeId ?? row.ComputeId ?? row.NetworkId ?? row.GroupId ?? row.SubscriptionId);
+        var state = await assignments.Governance(tenant);
         var candidates = new List<ReadCandidate>();
         foreach (var target in contexts.Values.OrderBy(r => r.ArmId, StringComparer.OrdinalIgnoreCase))
         {
@@ -75,6 +76,8 @@ public sealed partial class IamService
                     grants.Add(new(record, source, target){ Role = role?.Available(source.ArmId) == true ? role : null });
                 }
             }
+            grants.AddRange(InheritedRoles(state,target,definitions).Where(g => g.Row.PrincipalId == user ||
+                g.Row.PrincipalType == "Group" && membership.Groups.Contains(g.Row.PrincipalId)));
             var operation = target.Kind switch
             {
                 "Subscription" => "Microsoft.Resources/subscriptions/read",

@@ -79,24 +79,48 @@ public sealed partial class StoragePolicies
     {
         await RequireIdle(account.Id);
         if (Pair(account.Location) == null || db.Database.CurrentTransaction == null || account.Settings.Redundancy is not ("GRS" or "GZRS") ||
-            account.Settings is not { Performance: "Standard", Kind: "StorageV2", Hns: false })
+            account.Settings is not { Performance: "Standard", Kind: "StorageV2" } || account.Settings.Hns && account.Settings.Sftp)
             throw new InvalidDataException("Select an eligible geo-redundant account.");
-        if (!await db.Set<StorageAccount>().AnyAsync(a => a.Id == account.Id && a.Version == account.Version))
+        if (db.Entry(account).State != EntityState.Unchanged ||
+            !await db.Set<StorageAccount>().AnyAsync(a => a.Id == account.Id && a.Version == account.Version))
             throw new InvalidDataException("Refresh the storage account.");
+        if (db.ChangeTracker.HasChanges())
+            throw new InvalidDataException("Finish pending changes before synchronizing the secondary.");
         var replica = await db.Set<StorageReplica>().SingleOrDefaultAsync(r => r.AccountId == account.Id);
         if (await db.Set<StorageConversion>().AnyAsync(x => x.AccountId == account.Id && x.State == "Pending"))
             throw new InvalidDataException("Complete or cancel the pending conversion first.");
-        if (replica?.Revision != checkpoint) throw new InvalidDataException("Refresh the secondary checkpoint.");
+        if (replica?.Revision != checkpoint || replica != null &&
+            (db.Entry(replica).State != EntityState.Unchanged ||
+                !await db.Set<StorageReplica>().AnyAsync(x => x.AccountId == account.Id && x.Revision == checkpoint)))
+            throw new InvalidDataException("Refresh the secondary checkpoint.");
         if (account.Settings.Nfs || account.Settings.Redundancy == "GZRS" &&
             account.Location is not ("eastus" or "westeurope") &&
             !await db.Set<StorageRecoveryEvent>().AnyAsync(e => e.AccountId == account.Id && e.Result == "Completed" && e.Action == "planned"))
             throw new InvalidDataException("The current primary does not support this regional profile.");
-        if (!rebuild && replica != null && await db.Database.SqlQuery<int>($"""
-            SELECT COUNT(*) AS Value FROM StorageHistoryLoss h JOIN StorageCollections c ON c.Id=h.CollectionId
-            WHERE c.AccountId={account.Id} AND h.ThroughSequence>{replica.Cursor}
-            """).SingleAsync() != 0)
+        var interval = await Availability(account.Id,rebuild ? 0 : replica?.Cursor ?? 0);
+        if (!rebuild && replica != null &&
+            (replica.Cursor < interval.Start || interval.Missing > interval.RemovedGeneration || interval.Retired > 0))
             throw new InvalidDataException("A required journal interval is unavailable. Rebuild explicitly from the current primary.");
-        await SaveImage(account.Id,false,rebuild ? null : replica);
+        var writer = db.Database.CurrentTransaction ?? throw new InvalidOperationException("A storage transaction is required.");
+        await writer.CreateSavepointAsync("RegionalRefresh");
+        try
+        {
+            await ReplaceRegionalImage(account,replica,objects,rebuild,interval);
+            await writer.ReleaseSavepointAsync("RegionalRefresh");
+        }
+        catch
+        {
+            await writer.RollbackToSavepointAsync("RegionalRefresh",CancellationToken.None);
+            db.ChangeTracker.Clear();
+            await writer.ReleaseSavepointAsync("RegionalRefresh",CancellationToken.None);
+            throw;
+        }
+    }
+
+    private async Task ReplaceRegionalImage(StorageAccount account, StorageReplica? replica, StorageObjects objects, bool rebuild, IntervalReview interval)
+    {
+        var candidate = await SaveImage(account.Id,false,rebuild ? null : replica);
+        await ReadImage(candidate);
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             DELETE FROM StorageDirty WHERE CollectionId IN (SELECT Id FROM StorageCollections WHERE AccountId={account.Id})
             """);
@@ -106,19 +130,11 @@ public sealed partial class StoragePolicies
             db.Add(replica);
         }
 
-
-
         await db.Set<StorageReplicaItem>().Where(x => x.AccountId == account.Id).ExecuteDeleteAsync();
         replica.Revision = Guid.NewGuid();
         replica.Synced = clock.GetUtcNow().UtcDateTime;
         var allIds = db.Set<StorageCollection>().Where(c => c.AccountId == account.Id).Select(c => c.Id);
-        replica.Cursor = Math.Max(replica.Cursor,await db.Set<StorageChange>().Where(x => allIds.Contains(x.CollectionId))
-            .MaxAsync(x => (long?)x.Sequence) ?? 0);
-        var removedThrough = await db.Database.SqlQuery<long>($"""
-            SELECT COALESCE(MAX(h.ThroughSequence),0) AS Value FROM StorageHistoryLoss h
-            JOIN StorageCollections c ON c.Id=h.CollectionId WHERE c.AccountId={account.Id}
-            """).SingleAsync();
-        replica.Cursor = Math.Max(replica.Cursor,removedThrough);
+        replica.Cursor = interval.Boundary;
         await db.SaveChangesAsync();
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO StorageReplicaItems(AccountId,CollectionId,PayloadId,Version,Path)
@@ -126,6 +142,11 @@ public sealed partial class StoragePolicies
             FROM StorageCollections c JOIN StorageEntries e ON c.Id=e.CollectionId
             WHERE c.AccountId={account.Id} AND c.Files=0 AND c.Expires IS NULL AND e.ViewId=c.Id AND e.PayloadId IS NOT NULL
             """);
+        if (await db.Database.SqlQuery<int>($"""
+            SELECT COUNT(*) AS Value FROM StorageRecording WHERE AccountId={account.Id}
+            AND Boundary={interval.Boundary} AND Revision={interval.Revision}
+            """).SingleAsync() != 1)
+            throw new InvalidDataException("The primary changed during synchronization. Review the checkpoint and retry.");
         foreach (var id in await allIds.ToListAsync())
             await objects.CollectUnreferenced(id);
     }

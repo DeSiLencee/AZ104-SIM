@@ -269,6 +269,11 @@ public sealed class StorageAttempt
 
 public sealed class StorageRecoveryEvent
 {
+    public Guid? SourceGeneration { get; set; }
+    public Guid? SourceEntry { get; set; }
+    public Guid? CopyTarget { get; set; }
+    public string? CopyPath { get; set; }
+    public Guid? RetryOf { get; set; }
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid AccountId { get; set; }
     public Guid Correlation { get; set; }

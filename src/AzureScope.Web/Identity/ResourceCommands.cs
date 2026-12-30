@@ -178,6 +178,21 @@ public sealed class ResourceCommands(AppDbContext db, ICurrentIdentityContext ac
         }
     }
 
+    // Reserve the SQLite writer before inspecting linked VM resources and cross-scope references.
+    private async Task<T> ComputeTransaction<T>(Func<Task<T>> change, bool review = false)
+    {
+        if (db.Database.CurrentTransaction != null) return await change();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        db.ChangeTracker.Clear();
+        try
+        {
+            var result = await change();
+            if (!review) await transaction.CommitAsync();
+            return result;
+        }
+        finally { db.ChangeTracker.Clear(); }
+    }
+
     public Task<ComputeResource> CreateCompute(string kind, ComputeInput input, bool review) => Run(async () =>
     {
         if (kind == "storage-accounts")
@@ -191,6 +206,8 @@ public sealed class ResourceCommands(AppDbContext db, ICurrentIdentityContext ac
             await Require(new(Workflow.CreateStorage, input.Group, StorageAccount.ResourceType + verb, Name: input.Name));
             return;
         }
+        if (Hosting.IsService(kind) || kind is ("snapshots" or "scale-sets") || input.SnapshotId.HasValue || input.PrimaryNic.HasValue || input.EncryptionAtHost)
+            throw ResourceAccessError.Limited();
         if (kind == "virtual-machines") { await Require(new(Workflow.CreateVm, input.Group, Vm: input)); return; }
         var op = ApplicationOperations.Primary("CreateCompute", kind) ?? throw ResourceAccessError.Limited();
         await Require(Proposed(input.Group, op, input.Name));
@@ -203,12 +220,17 @@ public sealed class ResourceCommands(AppDbContext db, ICurrentIdentityContext ac
             await Require(Proposed(input.Group, Net + "publicIPAddresses/write", input.Name + "-ip"), true);
             await Require(Proposed(input.Group, Net + "publicIPAddresses/join/action", input.Name + "-ip"), true);
         }
-    }, () => compute.Create(kind, input, review), review);
+    }, () => Hosting.IsService(kind) || kind is "scale-sets" or "snapshots" || input.SnapshotId.HasValue
+        ? ComputeTransaction(() => compute.Create(kind,input,review),review)
+        : compute.Create(kind,input,review), review);
 
     public Task ApplyCompute(Guid id, string action, ComputeInput input) => Run(async () =>
     {
         var items = await assets.Load();
         var item = items.SingleOrDefault(r => r.Id == id) ?? throw ResourceAccessError.Invalid();
+        if (item is VmScaleSet or DiskSnapshot or Hosting || input.RetainDependencies ||
+            action is "Move" or "HostEncryption" or "SwapOs" or "Caching" or "Scale" or "Evaluate" or "Rules" or "Pool")
+            throw ResourceAccessError.Limited();
         switch (item, action)
         {
             case (StorageAccount account, "Protect"):
@@ -259,7 +281,13 @@ public sealed class ResourceCommands(AppDbContext db, ICurrentIdentityContext ac
                 break;
             default: throw ResourceAccessError.Limited();
         }
-    }, async () => { await compute.Apply(id, action, input); return true; });
+    }, async () =>
+    {
+        if (action.StartsWith("Hosting", StringComparison.Ordinal) || action is "Move" or "Scale" or "Evaluate" or "Rules" or "Pool" or "SwapOs" or "Caching" or "Delete")
+            return await ComputeTransaction(async () => { await compute.Apply(id,action,input); return true; });
+        await compute.Apply(id,action,input);
+        return true;
+    });
 
     public Task ChangeNetwork(Guid id, string action, Change input) => Run(async () =>
     {

@@ -57,9 +57,11 @@ public sealed class Networks(INetworkStore store, IManagementStore management, I
     {
         var subnet = id == null ? new Subnet { Name = NetworkResource.Validate(name) } :
             n.Subnets.SingleOrDefault(s => s.Id == id) ?? throw new NetworkError("Subnet not found.");
-        Require(!new[] { "GatewaySubnet", "AzureFirewallSubnet", "AzureFirewallManagementSubnet", "AzureBastionSubnet", "RouteServerSubnet" }.Any(x => Same(x, subnet.Name)),
+        Require(!new[] { "GatewaySubnet", "AzureFirewallSubnet", "AzureFirewallManagementSubnet", "RouteServerSubnet" }.Any(x => Same(x, subnet.Name)),
             "Special service subnets are unsupported.");
         var range = Cidr.Network(prefix);
+        if (Same(subnet.Name,"AzureBastionSubnet"))
+            Require(subnet.Name == "AzureBastionSubnet" && range.Prefix <= 26,"Use AzureBastionSubnet and /26 or larger.");
         Require(n.Spaces.Any(s => new Cidr(s.Prefix).Contains(range)), "Subnet must be contained within a virtual network address space.");
         Require(!n.Subnets.Any(s => s != subnet && (Same(s.Name, subnet.Name) || range.Overlaps(new(s.Prefix)))), "Duplicate subnet name or overlapping subnet.");
         subnet.Prefix = range.ToString();
@@ -137,6 +139,9 @@ public sealed class Networks(INetworkStore store, IManagementStore management, I
         else if ((await management.Subscription(group.SubscriptionId))?.State != SubscriptionState.Enabled ||
             await store.HasOtherDependencies(id)) error = "Disabled subscription or unsupported dependency.";
         else if (assets.Any(r => r.ParentId is Guid parent && ownedIds.Contains(parent) != ownedIds.Contains(r.Id)) ||
+            assets.OfType<Hosting>().Any(x => !ownedIds.Contains(x.Id) &&
+                (ownedIds.Contains(x.RegistryId ?? Guid.Empty) || ownedIds.Contains(x.DestinationId ?? Guid.Empty) ||
+                 inside.Any(v => v.Subnets.Any(s => s.Id == x.HostingSubnet)))) ||
             assets.OfType<Nic>().Any(a => !ownedIds.Contains(a.Id) && (inside.Any(v => v.Subnets.Any(s => s.Id == a.SubnetId)) ||
                 a.NsgId is Guid sg && ids.Contains(sg) || a.PublicId is Guid ip && ownedIds.Contains(ip))))
             error = "Detach cross-group compute dependencies first.";
@@ -192,7 +197,13 @@ public sealed class Networks(INetworkStore store, IManagementStore management, I
         {
             Require(n.Version == input.Version, "Resource changed. Refresh before retrying.");
             Require((await management.Subscription(n.Group.SubscriptionId))?.State == SubscriptionState.Enabled, "Subscription is not enabled.");
-            var adapters = compute == null ? Array.Empty<Nic>() : (await compute.Load()).OfType<Nic>().ToArray();
+            var assets = compute == null ? new List<ComputeResource>() : await compute.Load();
+            var adapters = assets.OfType<Nic>().ToArray();
+            var reserved = assets.OfType<Hosting>().Where(x => x.HostingSubnet.HasValue)
+                .Select(x => x.HostingSubnet!.Value).ToHashSet();
+            if (n.IsVnet && n.Subnets.Any(s => reserved.Contains(s.Id) &&
+                (operation == "Delete" || s.Id == input.Child && (operation == "DeleteSubnet" || s.Prefix != input.Prefix))))
+                throw new NetworkError("Disconnect hosting integration before deleting or resizing the subnet.");
             Touch(n);
             NetworkChild? child = null;
             bool delete = operation.StartsWith("Delete", StringComparison.Ordinal);
